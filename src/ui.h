@@ -110,7 +110,7 @@ class ListScreen : public Screen {
   void onTick(uint32_t dt) override;
   bool onBack() override { return backHook ? backHook() : false; }
  private:
-  int pressed = -1; uint32_t downT = 0; bool longDone = false; int rowAt(int y);
+  int pressed = -1; uint32_t downT = 0; bool longDone = false; int marq = 0; int rowAt(int y);
   int heightOf(const Item& it) const { return it.kind == Item::HEADER ? 30 : rowH; }
   void layout();
 };

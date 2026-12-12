@@ -14,6 +14,7 @@ void Settings::load() {
   wifiOn = pf.getBool("wifi", true);
   bleOn = pf.getBool("ble", false);
   webOn = pf.getBool("web", false);
+  autoUpd = pf.getBool("autoupd", true);
   tzAuto = pf.getBool("tzauto", true);
   tzMin = pf.getInt("tz", 0);
   use24h = pf.getBool("h24", true);
@@ -39,7 +40,7 @@ void Settings::load() {
 void Settings::save() {
   pf.begin("emob", false);
   pf.putBool("anim", anim); pf.putUShort("lock", lockSec); pf.putBool("wifi", wifiOn); pf.putBool("ble", bleOn);
-  pf.putBool("web", webOn); pf.putBool("tzauto", tzAuto); pf.putInt("tz", tzMin); pf.putBool("h24", use24h);
+  pf.putBool("autoupd", autoUpd); pf.putBool("web", webOn); pf.putBool("tzauto", tzAuto); pf.putInt("tz", tzMin); pf.putBool("h24", use24h);
   pf.putBool("tempf", tempF); pf.putBool("tls", strictTls); pf.putDouble("lat", lat); pf.putDouble("lon", lon);
   pf.putString("city", city); pf.putString("webpw", webPass); pf.putString("store", storeUrl);
   pf.putString("name", devName); pf.putUChar("bright", bright);

@@ -10,6 +10,7 @@ struct Settings {
   bool     wifiOn = true;
   bool     bleOn = false;
   bool     webOn = false;
+  bool     autoUpd = true;        // check for firmware updates online once after Wi-Fi connects
   bool     tzAuto = true;
   int32_t  tzMin = 0;             // minutes east of UTC (used when tzAuto == false, or as detected value)
   bool     use24h = true;

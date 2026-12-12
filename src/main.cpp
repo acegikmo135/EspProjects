@@ -53,6 +53,7 @@ void loop() {
   net::loop();
   phone::loop();
   apps::clockPoll();
+  apps::updatePoll();
   ui::run();
   delay(1);
 }

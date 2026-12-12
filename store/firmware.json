@@ -1,8 +1,8 @@
 {
- "version": "1.0.2",
- "num": 10002,
+ "version": "1.0.3",
+ "num": 10003,
  "url": "../release/firmware-ota.bin",
- "sha256": "318fd029f3861940d3866cf183f2f929547cdea92d1bea73269e4bd2daba67a5",
- "size": 1682800,
- "notes": "Web login details moved to their own screen (text no longer cut off)"
+ "sha256": "bcef0e11e5c2307cbd41ed908e9455a49ad14f892daa0fa3856d17aec5e71635",
+ "size": 1684128,
+ "notes": "Hold a list row to scroll long text; automatic online update check"
 }

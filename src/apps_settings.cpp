@@ -171,6 +171,18 @@ static void doOtaFile(const String& path) {
 }
 void otaFromSdFile(const String& path) { ui::confirm("Install firmware?", storage::baseName(path) + " will replace the current firmware. Keep power connected.", [path] { doOtaFile(path); }, "Install"); }
 
+// Once per boot, ~20 s after Wi-Fi connects: look for a newer firmware.json and post a notification.
+void updatePoll() {
+  static uint32_t since = 0; static bool done = false;
+  if (done || !cfg.autoUpd) return;
+  if (!net::connected()) { since = 0; return; }
+  if (!since) { since = millis(); return; }
+  if (millis() - since < 20000) return;
+  done = true;
+  ota::Info info; String err;
+  if (ota::check(info, err) && info.num > FW_VERSION_NUM) ui::notify("System update", "Version " + info.version + " available", "Settings > System update > Check online");
+}
+
 ui::Screen* makeUpdate() {
   auto* l = new ListScreen("System update");
   l->rebuild = [l](ListScreen& s) {
@@ -185,6 +197,7 @@ ui::Screen* makeUpdate() {
       else ui::alert("Up to date", "You are running the latest version (" FW_VERSION ").");
     };
     s.items.push_back(chk);
+    s.items.push_back(swRow("Auto-check online", "Notify when a new version exists", cfg.autoUpd, [](bool on) { cfg.autoUpd = on; cfg.save(); }, IC_UPDATE, col::ACCENT2));
     s.items.push_back(header("From SD card"));
     std::vector<storage::DirEntry> es; std::vector<String> bins;
     if (storage::listDir("/update", es)) for (auto& e : es) if (!e.isDir && e.name.endsWith(".bin")) bins.push_back("/update/" + e.name);

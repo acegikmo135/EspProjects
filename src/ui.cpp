@@ -356,6 +356,15 @@ int ListScreen::rowAt(int y) {
   for (size_t i = 0; i < items.size(); i++) { int h = heightOf(items[i]); if (y >= yy && y < yy + h) return i; yy += h; }
   return -1;
 }
+// Text that does not fit is cut with ".."; while the row is held (finger "hovering"), it scrolls like a marquee.
+static String marquee(const String& s, int maxw, FontId f, int off) {
+  if (gfx::textW(s, f) <= maxw) return s;
+  if (off <= 0) return gfx::fit(s, maxw, f);
+  String loop = s + "     "; int n = loop.length(); String t = loop + loop; String out;
+  int st = off % n;
+  for (int i = st; i < (int)t.length(); i++) { String nx = out + t[i]; if (gfx::textW(nx, f) > maxw) break; out = nx; }
+  return out;
+}
 void ListScreen::draw() {
   float yy = BODY_Y - sc.pos;
   for (size_t i = 0; i < items.size(); i++) {
@@ -370,8 +379,8 @@ void ListScreen::draw() {
     int maxw = SCR_W - tx - rw - 4;
     bool hasSub = it.sub.length() > 0;
     uint16_t tc = it.kind == Item::BUTTON ? col::ACCENT : it.titleCol;
-    gfx::text(tx, y + (hasSub ? h / 2 - 8 : h / 2), gfx::fit(it.title, maxw, F_SMALL), F_SMALL, tc, 0);
-    if (hasSub) gfx::text(tx, y + h / 2 + 10, gfx::fit(it.sub, maxw, F_TINY), F_TINY, col::TEXT2, 0);
+    gfx::text(tx, y + (hasSub ? h / 2 - 8 : h / 2), marquee(it.title, maxw, F_SMALL, (int)i == pressed ? marq : 0), F_SMALL, tc, 0);
+    if (hasSub) gfx::text(tx, y + h / 2 + 10, marquee(it.sub, maxw, F_TINY, (int)i == pressed ? marq : 0), F_TINY, col::TEXT2, 0);
     if (it.value.length()) gfx::text(SCR_W - (it.kind == Item::NAV ? 26 : 12), y + h / 2, it.value, F_SMALL, col::TEXT2, 2);
     if (it.kind == Item::SWITCH) sw(SCR_W - 48, y + h / 2 - 10, it.on);
     if (it.kind == Item::NAV) gfx::icon(IC_CHEV, SCR_W - 14, y + h / 2, 14, col::TEXT2, (int)i == pressed ? col::SURFACE : col::BG);
@@ -383,7 +392,7 @@ void ListScreen::draw() {
 void ListScreen::onTouch(const TouchEvt& e) {
   if (e.ph == TouchEvt::DOWN) {
     if (inActionBtn(e.x, e.y)) { pressed = -2; return; }
-    sc.down(e.y); pressed = e.y >= BODY_Y ? rowAt(e.y) : -1; downT = millis(); longDone = false;
+    sc.down(e.y); marq = 0; pressed = e.y >= BODY_Y ? rowAt(e.y) : -1; downT = millis(); longDone = false;
     if (pressed >= 0 && items[pressed].kind == Item::HEADER) pressed = -1;
   } else if (e.ph == TouchEvt::MOVE) {
     if (pressed == -2) return;
@@ -402,7 +411,11 @@ void ListScreen::onTouch(const TouchEvt& e) {
 void ListScreen::onTick(uint32_t dt) {
   if (sc.update()) invalidate();
   if (ticker) ticker(dt);
-  if (pressed >= 0 && !longDone && millis() - downT > 550) {
+  if (pressed >= 0 && pressed < (int)items.size() && millis() - downT > 350) {            // held: scroll long text (one character per 90 ms)
+    int m = (int)((millis() - downT - 350) / 90) + 1; if (!items[pressed].onLong) longDone = true;   // holding to read must not trigger the row on release
+    if (m != marq) { marq = m; invalidate(); }
+  }
+  if (pressed >= 0 && pressed < (int)items.size() && !longDone && items[pressed].onLong && millis() - downT > 550) {
     longDone = true;
     if (pressed < (int)items.size() && items[pressed].onLong) { int p = pressed; pressed = -1; auto f = items[p].onLong; f(); invalidate(); }
   }
