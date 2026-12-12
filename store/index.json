@@ -2,6 +2,46 @@
  "name": "ESP Mobile Store",
  "apps": [
   {
+   "id": "calendar",
+   "name": "Calendar",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Month view with today highlighted. Swipe or use arrows to change month.",
+   "url": "apps/calendar.app",
+   "size": 2292,
+   "sha256": "7d594a41ca06f4579ac47cdca212ce115a95cc27d4f308d68e99fd1a1a40a93e"
+  },
+  {
+   "id": "colorlab",
+   "name": "Color Lab",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Mix colours with RGB sliders. Shows hex and RGB565 values.",
+   "url": "apps/colorlab.app",
+   "size": 1779,
+   "sha256": "2a44ee324d429c9dae5ce2b8e1b10387b48964f03f362ac276c1bd2af2abd7a2"
+  },
+  {
+   "id": "convert",
+   "name": "Unit Converter",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Length, weight, volume, speed and temperature with a keypad.",
+   "url": "apps/convert.app",
+   "size": 2738,
+   "sha256": "94413ba2b724f2ce7195d6e6e32e19b32dad91ce50628cb869a103db43404cdc"
+  },
+  {
+   "id": "decide",
+   "name": "Decide",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Magic 8-ball, coin flip and random number picker.",
+   "url": "apps/decide.app",
+   "size": 2388,
+   "sha256": "329f2f01f22b244f870a185556f2c1d7bd213f2b8cb9710a33353a750f602756"
+  },
+  {
    "id": "dice",
    "name": "Dice",
    "version": "1.1.0",
@@ -10,6 +50,66 @@
    "url": "apps/dice.app",
    "size": 1859,
    "sha256": "15c6a5f67ff2a0e1a50add7d7a64355ec09e68528393d7545f45cfccfbd45a25"
+  },
+  {
+   "id": "expenses",
+   "name": "Expenses",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Log spending as 'amount note' (e.g. 4.50 coffee). Totals for today and this month.",
+   "url": "apps/expenses.app",
+   "size": 2900,
+   "sha256": "66938612bdd5e49b1e6ec0ca675e63fa6e767d200b8ede18ec8d9512087df599"
+  },
+  {
+   "id": "habits",
+   "name": "Habit Tracker",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Track 5 daily habits over the last 7 days with streaks. Tap a name to rename.",
+   "url": "apps/habits.app",
+   "size": 2379,
+   "sha256": "7abbe58b350017c3458f337fd77218c0f014d89fc3934496f1edf786e95a2b2d"
+  },
+  {
+   "id": "memory",
+   "name": "Memory Match",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Find all eight pairs in as few moves as you can.",
+   "url": "apps/memory.app",
+   "size": 2164,
+   "sha256": "a665f31afa94e2dd2724f3ad6f0b1e0b9c6e998e16fa7c3bf6015bfd29d1af49"
+  },
+  {
+   "id": "mines",
+   "name": "Minesweeper",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Classic 8x7 minesweeper. Toggle Flag mode at the bottom.",
+   "url": "apps/mines.app",
+   "size": 3716,
+   "sha256": "59df6d294aa07d8c2503b4b67efd5e11206960a11f6ee717e1beafbd1cde46ac"
+  },
+  {
+   "id": "morse",
+   "name": "Morse Code",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Type text, see its Morse code and play it as a flashing signal.",
+   "url": "apps/morse.app",
+   "size": 2226,
+   "sha256": "2d06a9326fe57a60cf6102b3258c22e05baa6973618ba6b78cafbb0b00b8bcda"
+  },
+  {
+   "id": "nettools",
+   "name": "Net Tools",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Show IP addresses, find your public IP and test connection latency.",
+   "url": "apps/nettools.app",
+   "size": 1652,
+   "sha256": "6bcdadcb4f8fbe10aa5c68edd82a97aa67cc8ac46a0bb90b0880056456ae8115"
   },
   {
    "id": "paint",
@@ -22,6 +122,26 @@
    "sha256": "9562cda523bec5b8a72d26f3ca48d0a4789178b77764c89ef045e02685f9107d"
   },
   {
+   "id": "passgen",
+   "name": "Password Generator",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Random passwords with length and character-set options.",
+   "url": "apps/passgen.app",
+   "size": 1977,
+   "sha256": "9e6034b647fb37d54fd8ad3ee4a4833735231ded756f863988afec125a68735e"
+  },
+  {
+   "id": "pomodoro",
+   "name": "Pomodoro",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Focus timer: 25 min work, 5 min break, with a notification.",
+   "url": "apps/pomodoro.app",
+   "size": 2130,
+   "sha256": "d419ffbc000c7e8f4fc77625e5b992c95d43c0bbf42ad6a3d9083a4544cc51a5"
+  },
+  {
    "id": "pong",
    "name": "Pong",
    "version": "1.0.0",
@@ -32,6 +152,26 @@
    "sha256": "bd78e159d8cc72cadab3c9614ac7a2427eb419d8dc3ff29a90cc12bf1690dabd"
   },
   {
+   "id": "reaction",
+   "name": "Reaction Test",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Tap as soon as the screen turns green. Best time is saved.",
+   "url": "apps/reaction.app",
+   "size": 1489,
+   "sha256": "f1991e5c76c63d6976400e35af10be49c5c38c7d52d5c0877a7e5d419787b429"
+  },
+  {
+   "id": "scicalc",
+   "name": "Scientific Calc",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Expression calculator: brackets, powers, sqrt, trig, log, pi.",
+   "url": "apps/scicalc.app",
+   "size": 2176,
+   "sha256": "8cfb127d27ae4ff1789adce5112f30a68d801c35009e8fa54cba150239411d42"
+  },
+  {
    "id": "tally",
    "name": "Tally",
    "version": "1.0.0",
@@ -40,6 +180,66 @@
    "url": "apps/tally.app",
    "size": 1808,
    "sha256": "bca4815bfaef7708fa856d17bf5386761dabffcc61265a6eb15afa4459a98eb8"
+  },
+  {
+   "id": "tetris",
+   "name": "Tetris",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Falling blocks. Buttons on the right: left, right, rotate, drop.",
+   "url": "apps/tetris.app",
+   "size": 3903,
+   "sha256": "fa2c66740bef29e3f36fec0b1b0f348a0f19c0197ec80dd7035b23a9058e43a7"
+  },
+  {
+   "id": "tictactoe",
+   "name": "Tic-Tac-Toe",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Play X against an unbeatable computer.",
+   "url": "apps/tictactoe.app",
+   "size": 2355,
+   "sha256": "02eaf5b8631d4dac57ec8cc37b1946720b48d8bde4dcf85145984bfaa3dfe7eb"
+  },
+  {
+   "id": "tipsplit",
+   "name": "Tip & Split",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Bill splitter with tip percentage and per-person totals.",
+   "url": "apps/tipsplit.app",
+   "size": 2284,
+   "sha256": "2838751e7523f70ff33c16cc1332f873f9e426c9aeffd8caddbaa1ce624eb02a"
+  },
+  {
+   "id": "todo",
+   "name": "To-Do",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Persistent to-do list. Tap to tick, X to delete, + to add.",
+   "url": "apps/todo.app",
+   "size": 2032,
+   "sha256": "6731ec4574d9b5cf4d7a7fc807a6bb0a0ccd136a345ce0628f189e64dc379725"
+  },
+  {
+   "id": "torch",
+   "name": "Torch",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Full-screen lamp in white, warm, red and more. Tap to change colour, bottom-left for strobe.",
+   "url": "apps/torch.app",
+   "size": 1005,
+   "sha256": "8b9026d06a1eba2403e8418da171189ab9f0dc7df07ad5fd5300a9da1c34ce54"
+  },
+  {
+   "id": "worldclock",
+   "name": "World Clock",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Current time in 10 cities (standard time offsets, no DST).",
+   "url": "apps/worldclock.app",
+   "size": 1240,
+   "sha256": "e08f1cc60a9cf8bd42b7f38e754fb107b2d936314fe8a2fcc29766d672e76c71"
   }
  ]
 }
