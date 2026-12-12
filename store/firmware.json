@@ -1,8 +1,8 @@
 {
- "version": "1.0.3",
- "num": 10003,
+ "version": "1.0.4",
+ "num": 10004,
  "url": "../release/firmware-ota.bin",
- "sha256": "bcef0e11e5c2307cbd41ed908e9455a49ad14f892daa0fa3856d17aec5e71635",
- "size": 1684128,
- "notes": "Hold a list row to scroll long text; automatic online update check"
+ "sha256": "d9d5d060d7d26983db97982a0dfc44644a09221d08f2986a06ec229904b52273",
+ "size": 1684672,
+ "notes": "Fix text viewer dropping line breaks; web login on its own list screen"
 }

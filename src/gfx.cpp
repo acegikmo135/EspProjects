@@ -84,12 +84,13 @@ String fit(const String& s, int maxW, FontId f) {
   return t + "..";
 }
 
-static String clean(const String& s) {      // fonts only have ASCII 0x20..0x7E
+static String clean(const String& s, bool keepNl = false) {      // fonts only have ASCII 0x20..0x7E
   String o; o.reserve(s.length());
   for (size_t i = 0; i < s.length(); i++) {
     uint8_t c = s[i];
     if (c >= 0x20 && c < 0x7F) o += (char)c;
     else if (c == '\t') o += ' ';
+    else if (c == '\n' && keepNl) o += '\n';
     else if (c >= 0xC0) o += '?';   // lead byte of a UTF-8 sequence
   }
   return o;
@@ -108,7 +109,7 @@ void textBox(int x, int y, int w, int h, const String& s, FontId f, uint16_t c, 
   text(tx, y + h / 2, s, f, c, align);
 }
 void wrap(const String& s0, int maxW, FontId f, std::vector<String>& out) {
-  String s = clean(s0);
+  String s = clean(s0, true);
   int i = 0, n = s.length();
   String line;
   while (i <= n) {

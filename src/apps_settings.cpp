@@ -223,7 +223,14 @@ ui::Screen* makeSettings() {
     if (cfg.webOn) {
       Item wi = row("Web login details", "", net::connected() ? "Show" : "No Wi-Fi"); wi.kind = Item::NAV; wi.icon = IC_WEB; wi.iconCol = RGB(0, 150, 136);
       wi.onTap = [] { if (!net::connected()) { ui::alert("Web file manager", "Connect to Wi-Fi first."); return; }
-        ui::push(makeTextViewer("Web login", "Open in a browser on the same Wi-Fi:\n\nhttp://" + net::ip() + "\n\nUser:\nesp\n\nPassword:\n" + cfg.webPass)); };
+        auto* d = new ListScreen("Web login");
+        d->rebuild = [](ListScreen& x) {
+          x.items.push_back(header("Open this in a browser on the same Wi-Fi"));
+          Item a = row("Address", "http://" + net::ip()); a.icon = IC_WEB; x.items.push_back(a);
+          Item u = row("User", "esp"); u.icon = IC_INFO; x.items.push_back(u);
+          Item pw = row("Password", cfg.webPass); pw.icon = IC_LOCK; x.items.push_back(pw);
+        };
+        ui::push(d); };
       s.items.push_back(wi);
     }
     s.items.push_back(header("Device"));
