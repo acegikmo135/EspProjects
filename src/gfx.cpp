@@ -1,13 +1,43 @@
 #include "gfx.h"
+#include "font.h"
 #include "icons.h"
 #include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace col {
+uint16_t BG = RGB(0, 0, 0), SURFACE = RGB(28, 28, 30), SURF2 = RGB(44, 44, 46), BAR = RGB(0, 0, 0), SEP = RGB(56, 56, 58),
+         TEXT = RGB(255, 255, 255), TEXT2 = RGB(142, 142, 147), ACCENT = RGB(10, 132, 255), ACCENT2 = RGB(0, 95, 204),
+         GOOD = RGB(48, 209, 88), WARN = RGB(255, 159, 10), BAD = RGB(255, 69, 58);
+}
 
 namespace gfx {
 TFT_eSPI tft;
 TFT_eSprite fb(&tft);
 uint16_t* px = nullptr;
+uint8_t wallpaper = 0;
+static bool dark_ = true;
 
 static int dx0 = 0, dy0 = 0, dx1 = -1, dy1 = -1;   // dirty rect (inclusive)
+static int cy0 = 0, cy1 = SCR_H - 1;                 // vertical clip window
+
+static inline uint16_t sw16(uint16_t v) { return (uint16_t)((v >> 8) | (v << 8)); }
+
+// ------------------------------------------------------------------ theme
+void setTheme(bool dark) {
+  dark_ = dark;
+  using namespace col;
+  if (dark) {
+    BG = RGB(0, 0, 0); SURFACE = RGB(28, 28, 30); SURF2 = RGB(44, 44, 46); BAR = RGB(0, 0, 0); SEP = RGB(56, 56, 58);
+    TEXT = RGB(255, 255, 255); TEXT2 = RGB(142, 142, 147); ACCENT = RGB(10, 132, 255); ACCENT2 = RGB(0, 95, 204);
+    GOOD = RGB(48, 209, 88); WARN = RGB(255, 159, 10); BAD = RGB(255, 69, 58);
+  } else {
+    BG = RGB(242, 242, 247); SURFACE = RGB(255, 255, 255); SURF2 = RGB(229, 229, 234); BAR = RGB(242, 242, 247); SEP = RGB(209, 209, 214);
+    TEXT = RGB(0, 0, 0); TEXT2 = RGB(130, 130, 136); ACCENT = RGB(0, 122, 255); ACCENT2 = RGB(0, 81, 213);
+    GOOD = RGB(52, 199, 89); WARN = RGB(255, 149, 0); BAD = RGB(255, 59, 48);
+  }
+}
+bool isDark() { return dark_; }
 
 bool begin() {
   tft.init();                 // HSPI port selected via -DUSE_HSPI_PORT=1
@@ -37,7 +67,7 @@ bool isDirty() { return dx1 >= dx0; }
 void markClean() { dx0 = dy0 = 0; dx1 = dy1 = -1; }
 void dim(int y, int h) {
   uint16_t* p = px + y * SCR_W; int n = h * SCR_W;
-  for (int i = 0; i < n; i++) { uint16_t v = __builtin_bswap16(p[i]); v = (v >> 1) & 0x7BEF; p[i] = __builtin_bswap16(v); }
+  for (int i = 0; i < n; i++) { uint16_t v = sw16(p[i]); v = ((v >> 1) & 0x7BEF) + ((v >> 2) & 0x39E7); p[i] = sw16(v); }   // x * 0.75
 }
 
 void flushRect(int x, int y, int w, int h) {
@@ -58,25 +88,113 @@ void flush() {
   dx0 = dy0 = 0; dx1 = dy1 = -1;
 }
 
-// ------------------------------------------------------------------ text
-static const GFXfont* fontFor(FontId f) {
-  switch (f) {
-    case F_SMALL: return &FreeSans9pt7b;
-    case F_MED:   return &FreeSans12pt7b;
-    case F_BIG:   return &FreeSansBold18pt7b;
-    case F_HUGE:  return &FreeSansBold24pt7b;
-    default:      return nullptr;
+// ------------------------------------------------------------------ colour helpers
+uint16_t blend(uint16_t a, uint16_t b, uint8_t al) {
+  uint32_t fg = ((uint32_t)a | ((uint32_t)a << 16)) & 0x07E0F81F, bg = ((uint32_t)b | ((uint32_t)b << 16)) & 0x07E0F81F;
+  uint32_t a5 = (al + 4) >> 3;                       // 0..32
+  uint32_t r = (((fg - bg) * a5 >> 5) + bg) & 0x07E0F81F;
+  return (uint16_t)(r | (r >> 16));
+}
+uint16_t mix(uint16_t a, uint16_t b, float t) { return blend(b, a, (uint8_t)(constrain(t, 0.0f, 1.0f) * 255)); }
+uint16_t lighten(uint16_t c, float amt) { return mix(c, 0xFFFF, amt); }
+uint16_t darken(uint16_t c, float amt) { return mix(c, 0x0000, amt); }
+static inline void rgbOf(uint16_t c, int& r, int& g, int& b) { r = (c >> 11) * 255 / 31; g = ((c >> 5) & 63) * 255 / 63; b = (c & 31) * 255 / 31; }
+
+// ------------------------------------------------------------------ pixel plumbing
+void clip(int y0, int y1) { cy0 = max(0, y0); cy1 = min(SCR_H - 1, y1); }
+void unclip() { cy0 = 0; cy1 = SCR_H - 1; }
+
+static inline void bpx(int x, int y, uint16_t c, uint8_t a) {
+  if (a == 0 || (unsigned)x >= (unsigned)SCR_W || y < cy0 || y > cy1) return;
+  uint16_t* p = px + y * SCR_W + x;
+  *p = a == 255 ? sw16(c) : sw16(blend(c, sw16(*p), a));
+}
+static void span(int x, int y, int w, uint16_t c, uint8_t a) {      // horizontal run, clip-aware
+  if (y < cy0 || y > cy1 || w <= 0) return;
+  if (x < 0) { w += x; x = 0; } if (x + w > SCR_W) w = SCR_W - x;
+  if (w <= 0) return;
+  uint16_t* p = px + y * SCR_W + x;
+  if (a == 255) { uint16_t v = sw16(c); for (int i = 0; i < w; i++) p[i] = v; }
+  else for (int i = 0; i < w; i++) p[i] = sw16(blend(c, sw16(p[i]), a));
+}
+void fill(int x, int y, int w, int h, uint16_t c, uint8_t a) {
+  if (w <= 0 || h <= 0) return;
+  int y0 = max(y, cy0), y1 = min(y + h - 1, cy1);
+  for (int r = y0; r <= y1; r++) span(x, r, w, c, a);
+}
+
+// vertical gradient with ordered dithering (RGB565 would otherwise show banding)
+static const uint8_t bayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+static inline uint16_t ditherPx(int r, int g, int b, int x, int y) {      // r,g,b in 0..255 (scaled by 16 for fractions)
+  int t = bayer[y & 3][x & 3];                   // 0..15
+  int r5 = (r * 31 * 16 / 255 + t) >> 4, g6 = (g * 63 * 16 / 255 + t) >> 4, b5 = (b * 31 * 16 / 255 + t) >> 4;
+  if (r5 > 31) r5 = 31; if (g6 > 63) g6 = 63; if (b5 > 31) b5 = 31;
+  return (uint16_t)((r5 << 11) | (g6 << 5) | b5);
+}
+void gradV(int x, int y, int w, int h, uint16_t top, uint16_t bot) {
+  int tr, tg, tb, br, bg_, bb; rgbOf(top, tr, tg, tb); rgbOf(bot, br, bg_, bb);
+  for (int r = 0; r < h; r++) {
+    int yy = y + r; if (yy < cy0 || yy > cy1) continue;
+    int d = h > 1 ? r * 256 / (h - 1) : 0;
+    int rr = tr + (br - tr) * d / 256, gg = tg + (bg_ - tg) * d / 256, bl = tb + (bb - tb) * d / 256;
+    int x0 = max(0, x), x1 = min(SCR_W, x + w);
+    uint16_t* p = px + yy * SCR_W;
+    for (int xx = x0; xx < x1; xx++) p[xx] = sw16(ditherPx(rr, gg, bl, xx, yy));
   }
 }
-void setFont(FontId f) {
-  const GFXfont* g = fontFor(f);
-  if (g) fb.setFreeFont(g); else fb.setTextFont(1);
-}
-int fontH(FontId f) {
-  switch (f) { case F_TINY: return 8; case F_SMALL: return 13; case F_MED: return 17; case F_BIG: return 26; default: return 34; }
-}
-int textW(const String& s, FontId f) { setFont(f); return fb.textWidth(s); }
 
+// ------------------------------------------------------------------ wallpapers
+struct Wall { const char* name; uint16_t dark[3]; uint16_t light[3]; };
+static const Wall walls[WALLPAPERS] = {
+  {"Aurora",   {RGB(8, 12, 40), RGB(38, 30, 92), RGB(112, 52, 128)},    {RGB(140, 190, 255), RGB(176, 160, 245), RGB(250, 170, 200)}},
+  {"Sunset",   {RGB(20, 10, 40), RGB(120, 36, 84), RGB(240, 120, 70)},  {RGB(255, 200, 140), RGB(255, 150, 130), RGB(190, 120, 230)}},
+  {"Ocean",    {RGB(2, 18, 40), RGB(6, 70, 110), RGB(20, 150, 170)},    {RGB(150, 225, 240), RGB(90, 180, 230), RGB(60, 120, 220)}},
+  {"Graphite", {RGB(10, 10, 12), RGB(30, 30, 34), RGB(58, 58, 64)},     {RGB(235, 235, 240), RGB(205, 205, 212), RGB(170, 170, 180)}},
+};
+const char* wallpaperName(int i) { return walls[i % WALLPAPERS].name; }
+void drawWallpaper(int y, int h) {
+  const Wall& w = walls[wallpaper % WALLPAPERS]; const uint16_t* c = dark_ ? w.dark : w.light;
+  int half = SCR_H / 2;
+  int a0 = max(y, 0), a1 = min(y + h, SCR_H);
+  for (int row = a0; row < a1; row++) {
+    uint16_t c0 = row < half ? c[0] : c[1], c1 = row < half ? c[1] : c[2];
+    int seg0 = row < half ? 0 : half, segh = row < half ? half : SCR_H - half;
+    int r0, g0, b0, r1, g1, b1; rgbOf(c0, r0, g0, b0); rgbOf(c1, r1, g1, b1);
+    int d = (row - seg0) * 256 / segh;
+    int rr = r0 + (r1 - r0) * d / 256, gg = g0 + (g1 - g0) * d / 256, bb = b0 + (b1 - b0) * d / 256;
+    uint16_t* p = px + row * SCR_W;
+    for (int xx = 0; xx < SCR_W; xx++) p[xx] = sw16(ditherPx(rr, gg, bb, xx, row));
+  }
+}
+
+// ------------------------------------------------------------------ text
+static const FFont* fnt(FontId f) {
+  switch (f) {
+    case F_TINY: return &font_tiny; case F_SMALL: return &font_small; case F_MED: return &font_med; case F_BIG: return &font_big;
+    case F_HUGE: return &font_huge; case F_SEMI: return &font_semi; default: return &font_clock;
+  }
+}
+int fontH(FontId f) { return fnt(f)->capH + 6; }
+
+static String clean(const String& s, bool keepNl = false) {      // fonts cover ASCII 0x20..0x7E (+ degree sign as 0x7F)
+  String o; o.reserve(s.length());
+  for (size_t i = 0; i < s.length(); i++) {
+    uint8_t c = s[i];
+    if (c >= 0x20 && c <= 0x7F) o += (char)c;
+    else if (c == '\t') o += ' ';
+    else if (c == '\n' && keepNl) o += '\n';
+    else if (c == 0xC2 && i + 1 < s.length() && (uint8_t)s[i + 1] == 0xB0) { o += (char)0x7F; i++; }
+    else if (c >= 0xC0) { o += '?'; while (i + 1 < s.length() && ((uint8_t)s[i + 1] & 0xC0) == 0x80) i++; }
+  }
+  return o;
+}
+static inline const FGlyph& G(const FFont* F, uint8_t ch) { if (ch < F->first || ch > F->last) ch = '?'; return F->g[ch - F->first]; }
+
+int textW(const String& s0, FontId f) {
+  String s = clean(s0); const FFont* F = fnt(f); int a = 0;
+  for (size_t i = 0; i < s.length(); i++) a += G(F, (uint8_t)s[i]).adv16;
+  return (a + 8) >> 4;
+}
 String fit(const String& s, int maxW, FontId f) {
   if (textW(s, f) <= maxW) return s;
   String t = s;
@@ -84,25 +202,25 @@ String fit(const String& s, int maxW, FontId f) {
   return t + "..";
 }
 
-static String clean(const String& s, bool keepNl = false) {      // fonts only have ASCII 0x20..0x7E
-  String o; o.reserve(s.length());
-  for (size_t i = 0; i < s.length(); i++) {
-    uint8_t c = s[i];
-    if (c >= 0x20 && c < 0x7F) o += (char)c;
-    else if (c == '\t') o += ' ';
-    else if (c == '\n' && keepNl) o += '\n';
-    else if (c >= 0xC0) o += '?';   // lead byte of a UTF-8 sequence
-  }
-  return o;
-}
-
 void text(int x, int y, const String& s0, FontId f, uint16_t c, int align) {
-  String s = clean(s0);
-  setFont(f);
-  fb.setTextColor(c);
-  fb.setTextDatum(align == 0 ? ML_DATUM : align == 1 ? MC_DATUM : MR_DATUM);
-  if (f == F_TINY) fb.drawString(s, x, y, 1);
-  else fb.drawString(s, x, y);
+  String s = clean(s0); const FFont* F = fnt(f);
+  int w = textW(s0, f);
+  int x0 = align == 0 ? x : align == 1 ? x - w / 2 : x - w;
+  int base = y + F->capH / 2;
+  int pen = x0 * 16;
+  for (size_t i = 0; i < s.length(); i++) {
+    const FGlyph& g = G(F, (uint8_t)s[i]);
+    if (g.w) {
+      int gx = ((pen + 8) >> 4) + g.xo, gy = base + g.yo;
+      const uint8_t* b = F->bmp + g.off;
+      for (int r = 0; r < g.h; r++) {
+        int yy = gy + r; if (yy < cy0 || yy > cy1) { b += g.w; continue; }
+        for (int q = 0; q < g.w; q++) { uint8_t a = b[q]; if (a > 6) bpx(gx + q, yy, c, a); }
+        b += g.w;
+      }
+    }
+    pen += g.adv16;
+  }
 }
 void textBox(int x, int y, int w, int h, const String& s, FontId f, uint16_t c, int align) {
   int tx = align == 0 ? x : align == 1 ? x + w / 2 : x + w;
@@ -113,15 +231,13 @@ void wrap(const String& s0, int maxW, FontId f, std::vector<String>& out) {
   int i = 0, n = s.length();
   String line;
   while (i <= n) {
-    // next word
     int j = i;
     while (j < n && s[j] != ' ' && s[j] != '\n') j++;
     String word = s.substring(i, j);
     bool nl = (j < n && s[j] == '\n');
     String test = line.length() ? line + " " + word : word;
     if (textW(test, f) <= maxW || line.length() == 0) {
-      // very long single word: hard break
-      while (line.length() == 0 && textW(word, f) > maxW && word.length() > 1) {
+      while (line.length() == 0 && textW(word, f) > maxW && word.length() > 1) {     // very long single word: hard break
         int k = word.length();
         while (k > 1 && textW(word.substring(0, k), f) > maxW) k--;
         out.push_back(word.substring(0, k)); word = word.substring(k);
@@ -134,119 +250,152 @@ void wrap(const String& s0, int maxW, FontId f, std::vector<String>& out) {
   if (line.length()) out.push_back(line);
 }
 
-// ------------------------------------------------------------------ shapes
-void rrect(int x, int y, int w, int h, int r, uint16_t c, uint16_t bg) {
+// ------------------------------------------------------------------ squircle (continuous-corner rounded rectangle)
+// Corner coverage tables are built once per radius from the superellipse |x|^5 + |y|^5 = r^5 (4x4 supersampling).
+struct CornerTbl { int r; uint8_t* a; };
+static CornerTbl tbls[20]; static int ntbl = 0;
+static const uint8_t* corner(int r) {
+  for (int i = 0; i < ntbl; i++) if (tbls[i].r == r) return tbls[i].a;
+  uint8_t* a = (uint8_t*)malloc((size_t)r * r);
+  if (!a) return nullptr;
+  for (int j = 0; j < r; j++) for (int i = 0; i < r; i++) {                 // (i,j): pixel offset from the outer corner
+    int in = 0;
+    for (int sj = 0; sj < 4; sj++) for (int si = 0; si < 4; si++) {
+      float dx = (r - (i + (si + 0.5f) / 4)) / r, dy = (r - (j + (sj + 0.5f) / 4)) / r;
+      float x2 = dx * dx, y2 = dy * dy;
+      if (x2 * x2 * dx + y2 * y2 * dy <= 1.0f) in++;
+    }
+    a[j * r + i] = (uint8_t)(in * 255 / 16);
+  }
+  if (ntbl < 20) tbls[ntbl++] = {r, a};
+  return a;
+}
+// coverage (0..255) of pixel (px,py) relative to a w*h squircle with corner radius r
+static inline int cover(const uint8_t* t, int r, int w, int h, int x, int y) {
+  if (x < 0 || y < 0 || x >= w || y >= h) return 0;
+  if (!t) return 255;
+  int cx = x < r ? x : (x >= w - r ? w - 1 - x : -1), cyy = y < r ? y : (y >= h - r ? h - 1 - y : -1);
+  if (cx < 0 || cyy < 0) return 255;
+  return t[cyy * r + cx];
+}
+void squircleG(int x, int y, int w, int h, int r, uint16_t top, uint16_t bot, uint8_t alpha) {
+  if (w <= 0 || h <= 0) return;
   if (r > w / 2) r = w / 2; if (r > h / 2) r = h / 2;
-  if (r < 2) fb.fillRect(x, y, w, h, c); else fb.fillSmoothRoundRect(x, y, w, h, r, c, bg);
+  const uint8_t* t = r >= 2 ? corner(r) : nullptr; if (!t) r = 0;
+  int tr, tg, tb, br, bg_, bb; rgbOf(top, tr, tg, tb); rgbOf(bot, br, bg_, bb);
+  for (int row = 0; row < h; row++) {
+    int yy = y + row; if (yy < cy0 || yy > cy1) continue;
+    uint16_t c = top;
+    if (top != bot) { int d = h > 1 ? row * 256 / (h - 1) : 0; c = RGB(tr + (br - tr) * d / 256, tg + (bg_ - tg) * d / 256, tb + (bb - tb) * d / 256); }
+    int ay = row < r ? row : (row >= h - r ? h - 1 - row : -1);
+    if (ay < 0 || r == 0) { span(x, yy, w, c, alpha); continue; }
+    span(x + r, yy, w - 2 * r, c, alpha);
+    const uint8_t* tr_ = t + ay * r;
+    for (int i = 0; i < r; i++) {
+      uint8_t a = tr_[i]; if (!a) continue;
+      if (alpha != 255) a = a * alpha / 255;
+      bpx(x + i, yy, c, a); bpx(x + w - 1 - i, yy, c, a);
+    }
+  }
 }
-void rrectO(int x, int y, int w, int h, int r, uint16_t c) { fb.drawRoundRect(x, y, w, h, r, c); }
-void circle(int x, int y, int r, uint16_t c, uint16_t bg) { fb.fillSmoothCircle(x, y, r, c, bg); }
+void squircle(int x, int y, int w, int h, int r, uint16_t c, uint8_t a) { squircleG(x, y, w, h, r, c, c, a); }
+void squircleRing(int x, int y, int w, int h, int r, int t, uint16_t c, uint8_t alpha) {
+  if (w <= 0 || h <= 0 || t <= 0) return;
+  if (r > w / 2) r = w / 2; if (r > h / 2) r = h / 2;
+  int ri = max(0, r - t);
+  const uint8_t* to = r >= 2 ? corner(r) : nullptr; const uint8_t* ti = ri >= 2 ? corner(ri) : nullptr;
+  int iw = w - 2 * t, ih = h - 2 * t;
+  for (int row = 0; row < h; row++) {
+    int yy = y + row; if (yy < cy0 || yy > cy1) continue;
+    bool bandRow = row < t || row >= h - t;
+    for (int col_ = 0; col_ < w; col_++) {
+      bool edgeCol = col_ < t || col_ >= w - t;
+      if (!bandRow && !edgeCol && !(row < r || row >= h - r) ) { col_ = w - t - 1; continue; }       // skip the empty middle quickly
+      int ao = cover(to, r, w, h, col_, row), ai = cover(ti, ri, iw, ih, col_ - t, row - t);
+      int a = ao * (255 - ai) / 255; if (alpha != 255) a = a * alpha / 255;
+      bpx(x + col_, yy, c, a);
+    }
+  }
+}
+void shadow(int x, int y, int w, int h, int r, int spread, uint8_t strength) {
+  for (int k = spread; k >= 1; k--) {
+    uint8_t a = (uint8_t)(strength * (spread - k + 1) / (spread * spread) / 1); a = a > 40 ? 40 : a;
+    squircle(x - k, y - k + spread / 2, w + 2 * k, h + 2 * k, r + k, col::BLACK, a);
+  }
+}
 
-uint16_t blend(uint16_t a, uint16_t b, uint8_t al) {
-  uint32_t ar = (a >> 11) & 31, ag = (a >> 5) & 63, ab = a & 31;
-  uint32_t br = (b >> 11) & 31, bg = (b >> 5) & 63, bb = b & 31;
-  uint32_t r = (ar * al + br * (255 - al)) / 255, g = (ag * al + bg * (255 - al)) / 255, bl = (ab * al + bb * (255 - al)) / 255;
-  return (r << 11) | (g << 5) | bl;
+// ------------------------------------------------------------------ circles, lines, arcs, triangles
+void disc(int cx, int cy, float r, uint16_t c, uint8_t a) {
+  int x0 = (int)floorf(cx - r - 1), x1 = (int)ceilf(cx + r + 1), y0 = (int)floorf(cy - r - 1), y1 = (int)ceilf(cy + r + 1);
+  for (int y = y0; y <= y1; y++) {
+    if (y < cy0 || y > cy1) continue;
+    float dy = y - cy;
+    for (int x = x0; x <= x1; x++) {
+      float dx = x - cx, d = sqrtf(dx * dx + dy * dy);
+      float cv = r + 0.5f - d; if (cv <= 0) continue; if (cv > 1) cv = 1;
+      bpx(x, y, c, (uint8_t)(cv * a));
+    }
+  }
 }
-
-// ------------------------------------------------------------------ icons
-static void thick(int x0, int y0, int x1, int y1, int w, uint16_t c) {
-  fb.drawWideLine(x0, y0, x1, y1, w, c, col::BG);
+void ring(int cx, int cy, float ro, float ri, uint16_t c, uint8_t a) {
+  int x0 = (int)floorf(cx - ro - 1), x1 = (int)ceilf(cx + ro + 1), y0 = (int)floorf(cy - ro - 1), y1 = (int)ceilf(cy + ro + 1);
+  for (int y = y0; y <= y1; y++) {
+    if (y < cy0 || y > cy1) continue;
+    float dy = y - cy;
+    for (int x = x0; x <= x1; x++) {
+      float dx = x - cx, d = sqrtf(dx * dx + dy * dy);
+      float co = ro + 0.5f - d, ci = d - ri + 0.5f; if (co <= 0 || ci <= 0) continue;
+      float cv = min(1.0f, min(co, ci)); bpx(x, y, c, (uint8_t)(cv * a));
+    }
+  }
 }
-void icon(int id, int cx, int cy, int s, uint16_t fg, uint16_t bg) {
-  float u = s / 24.0f;                  // 24-unit grid
-  auto X = [&](float v) { return (int)(cx + v * u); };
-  auto Y = [&](float v) { return (int)(cy + v * u); };
-  int w = max(1, (int)(2 * u + 0.5f));
-  switch (id) {
-    case IC_WIFI:
-      for (int k = 0; k < 3; k++) { int r = (int)((5 + k * 5) * u); fb.drawArc(cx, Y(7), r, max(1, r - w), 135, 225, fg, bg, true); }
-      fb.fillCircle(cx, Y(7), max(1, (int)(1.6f * u)), fg); break;
-    case IC_BT:
-      thick(X(0), Y(-10), X(0), Y(10), w, fg); thick(X(-5), Y(-5), X(5), Y(5), w, fg); thick(X(-5), Y(5), X(5), Y(-5), w, fg);
-      thick(X(0), Y(-10), X(5), Y(-5), w, fg); thick(X(0), Y(10), X(5), Y(5), w, fg); break;
-    case IC_SETTINGS:
-      for (int k = 0; k < 8; k++) { float a = k * 0.785398f; thick(X(8 * cosf(a)), Y(8 * sinf(a)), X(11 * cosf(a)), Y(11 * sinf(a)), (int)(3.2f * u), fg); }
-      fb.fillSmoothCircle(cx, cy, (int)(8.5f * u), fg, bg); fb.fillSmoothCircle(cx, cy, (int)(3.6f * u), bg, fg); break;
-    case IC_FOLDER:
-      rrect(X(-11), Y(-7), (int)(9 * u), (int)(5 * u), 2, fg, bg); rrect(X(-11), Y(-4), (int)(22 * u), (int)(14 * u), 3, fg, bg); break;
-    case IC_STORE:
-      rrect(X(-9), Y(-4), (int)(18 * u), (int)(15 * u), 3, fg, bg);
-      fb.drawArc(cx, Y(-4), (int)(5.5f * u), (int)(3.5f * u), 90, 270, fg, bg, true);
-      fb.fillTriangle(X(-2), Y(1), X(-2), Y(8), X(4), Y(4), bg); break;
-    case IC_CLOCK:
-      fb.drawArc(cx, cy, (int)(11 * u), (int)(9 * u), 0, 360, fg, bg, true);
-      thick(cx, cy, cx, Y(-6), w, fg); thick(cx, cy, X(4.5f), Y(2.5f), w, fg); break;
-    case IC_WEATHER:
-      fb.fillSmoothCircle(X(-3), Y(-3), (int)(5 * u), fg, bg);
-      for (int k = 0; k < 8; k++) { float a = k * 0.785398f; thick(X(-3 + 7 * cosf(a)), Y(-3 + 7 * sinf(a)), X(-3 + 10 * cosf(a)), Y(-3 + 10 * sinf(a)), max(1, w - 1), fg); }
-      fb.fillSmoothCircle(X(1), Y(5), (int)(4.5f * u), fg, bg); fb.fillSmoothCircle(X(7), Y(6), (int)(3.5f * u), fg, bg);
-      fb.fillRect(X(1), Y(6), (int)(6 * u), (int)(3 * u), fg); break;
-    case IC_NOTES:
-      rrect(X(-8), Y(-10), (int)(16 * u), (int)(20 * u), 3, fg, bg);
-      for (int k = 0; k < 4; k++) fb.fillRect(X(-5), Y(-6 + k * 4.5f), (int)(10 * u), max(1, (int)(1.5f * u)), bg); break;
-    case IC_CALC:
-      rrect(X(-8), Y(-10), (int)(16 * u), (int)(20 * u), 3, fg, bg); fb.fillRect(X(-5), Y(-7), (int)(10 * u), (int)(4 * u), bg);
-      for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) fb.fillRect(X(-5 + c * 4), Y(-1 + r * 4), (int)(2.5f * u), (int)(2.5f * u), bg); break;
-    case IC_SNAKE:
-      for (int k = 0; k < 4; k++) fb.fillRect(X(-9 + k * 4.5f), Y(2), (int)(4 * u), (int)(4 * u), fg);
-      fb.fillRect(X(5), Y(-3), (int)(4 * u), (int)(5 * u), fg); fb.fillRect(X(-1), Y(-8), (int)(10 * u), (int)(4 * u), fg);
-      fb.fillRect(X(-5), Y(-8), (int)(4 * u), (int)(4 * u), fg); break;
-    case IC_2048:
-      rrect(X(-10), Y(-10), (int)(20 * u), (int)(20 * u), 4, fg, bg); text(cx, cy + 1, "2048", F_TINY, bg, 1); break;
-    case IC_PHONE:
-      rrect(X(-6), Y(-10), (int)(12 * u), (int)(20 * u), 3, fg, bg); fb.fillRect(X(-4), Y(-7), (int)(8 * u), (int)(12 * u), bg);
-      fb.fillCircle(cx, Y(7.5f), max(1, (int)(1.3f * u)), bg); break;
-    case IC_INFO:
-      fb.fillSmoothCircle(cx, cy, (int)(11 * u), fg, bg); fb.fillRect(X(-1), Y(-1), max(2, (int)(2.4f * u)), (int)(8 * u), bg);
-      fb.fillCircle(cx, Y(-5), max(1, (int)(1.5f * u)), bg); break;
-    case IC_BACK:
-      thick(X(4), Y(-8), X(-4), Y(0), w + 1, fg); thick(X(-4), Y(0), X(4), Y(8), w + 1, fg); break;
-    case IC_HOME: fb.drawArc(cx, cy, (int)(8 * u), (int)(5.8f * u), 0, 360, fg, bg, true); break;
-    case IC_RECENT: fb.drawRoundRect(X(-7), Y(-7), (int)(14 * u), (int)(14 * u), 2, fg); fb.drawRoundRect(X(-6), Y(-6), (int)(12 * u), (int)(12 * u), 2, fg); break;
-    case IC_LOCK:
-      rrect(X(-8), Y(-1), (int)(16 * u), (int)(11 * u), 3, fg, bg);
-      fb.drawArc(cx, Y(-1), (int)(6 * u), (int)(4 * u), 90, 270, fg, bg, true); break;
-    case IC_WEB:
-      fb.drawArc(cx, cy, (int)(11 * u), (int)(9 * u), 0, 360, fg, bg, true);
-      fb.drawFastHLine(X(-10), cy, (int)(20 * u), fg); fb.drawEllipse(cx, cy, (int)(5 * u), (int)(10 * u), fg); break;
-    case IC_SD:
-      fb.fillRect(X(-8), Y(-10), (int)(16 * u), (int)(20 * u), fg); fb.fillTriangle(X(-8), Y(-10), X(-8), Y(-5), X(-3), Y(-10), bg);
-      for (int k = 0; k < 3; k++) fb.fillRect(X(-4 + k * 4), Y(-8), max(1, (int)(2 * u)), (int)(5 * u), bg); break;
-    case IC_APP:
-      for (int r = 0; r < 2; r++) for (int c = 0; c < 2; c++) rrect(X(-10 + c * 11), Y(-10 + r * 11), (int)(9 * u), (int)(9 * u), 3, fg, bg); break;
-    case IC_DOWNLOAD:
-      thick(cx, Y(-9), cx, Y(4), w + 1, fg); thick(X(-6), Y(-2), cx, Y(5), w + 1, fg); thick(X(6), Y(-2), cx, Y(5), w + 1, fg);
-      fb.fillRect(X(-9), Y(9), (int)(18 * u), max(2, (int)(2.4f * u)), fg); break;
-    case IC_TRASH:
-      fb.fillRect(X(-7), Y(-6), (int)(14 * u), (int)(16 * u), fg); fb.fillRect(X(-10), Y(-9), (int)(20 * u), (int)(2.4f * u), fg); fb.fillRect(X(-3), Y(-11), (int)(6 * u), (int)(3 * u), fg);
-      for (int k = 0; k < 3; k++) fb.fillRect(X(-4 + k * 4), Y(-3), max(1, (int)(1.6f * u)), (int)(10 * u), bg); break;
-    case IC_PLUS: thick(cx, Y(-9), cx, Y(9), w + 1, fg); thick(X(-9), cy, X(9), cy, w + 1, fg); break;
-    case IC_CHECK: thick(X(-9), Y(0), X(-3), Y(7), w + 1, fg); thick(X(-3), Y(7), X(9), Y(-7), w + 1, fg); break;
-    case IC_CLOSE: thick(X(-7), Y(-7), X(7), Y(7), w + 1, fg); thick(X(-7), Y(7), X(7), Y(-7), w + 1, fg); break;
-    case IC_SYNC:
-      fb.drawArc(cx, cy, (int)(9 * u), (int)(7 * u), 20, 160, fg, bg, true); fb.drawArc(cx, cy, (int)(9 * u), (int)(7 * u), 200, 340, fg, bg, true);
-      fb.fillTriangle(X(9), Y(-2), X(5), Y(-2), X(8), Y(3), fg); fb.fillTriangle(X(-9), Y(2), X(-5), Y(2), X(-8), Y(-3), fg); break;
-    case IC_BELL:
-      fb.fillSmoothCircle(cx, Y(-2), (int)(7 * u), fg, bg); fb.fillRect(X(-7), Y(-2), (int)(14 * u), (int)(8 * u), fg); fb.fillRect(X(-9), Y(6), (int)(18 * u), (int)(2.4f * u), fg);
-      fb.fillCircle(cx, Y(10), (int)(2 * u), fg); break;
-    case IC_UPDATE:
-      fb.drawArc(cx, cy, (int)(11 * u), (int)(9 * u), 0, 360, fg, bg, true); thick(cx, Y(6), cx, Y(-5), w, fg);
-      thick(X(-4), Y(-1), cx, Y(-6), w, fg); thick(X(4), Y(-1), cx, Y(-6), w, fg); break;
-    case IC_DISPLAY:
-      fb.fillSmoothCircle(cx, cy, (int)(5 * u), fg, bg);
-      for (int k = 0; k < 8; k++) { float a = k * 0.785398f; thick(X(8 * cosf(a)), Y(8 * sinf(a)), X(11 * cosf(a)), Y(11 * sinf(a)), w, fg); } break;
-    case IC_TIME:
-      fb.drawArc(cx, cy, (int)(11 * u), (int)(9 * u), 0, 360, fg, bg, true); thick(cx, cy, cx, Y(-6), w, fg); thick(cx, cy, X(5), cy, w, fg); break;
-    case IC_FILE:
-      fb.fillRect(X(-7), Y(-10), (int)(14 * u), (int)(20 * u), fg); fb.fillTriangle(X(1), Y(-10), X(7), Y(-4), X(1), Y(-4), bg); break;
-    case IC_ANIM:
-      fb.drawArc(cx, cy, (int)(10 * u), (int)(8 * u), 30, 330, fg, bg, true); fb.fillTriangle(X(4), Y(-10), X(10), Y(-4), X(3), Y(-4), fg); break;
-    case IC_BOLT:
-      fb.fillTriangle(X(2), Y(-11), X(-6), Y(2), X(0), Y(2), fg); fb.fillTriangle(X(0), Y(2), X(6), Y(-2), X(-2), Y(11), fg); break;
-    case IC_CHEV:
-      thick(X(-3), Y(-6), X(3), Y(0), w, fg); thick(X(3), Y(0), X(-3), Y(6), w, fg); break;
-    default: break;
+void arc(int cx, int cy, float ro, float ri, float deg0, float deg1, uint16_t c, uint8_t a) {
+  while (deg1 < deg0) deg1 += 360;
+  int x0 = (int)floorf(cx - ro - 1), x1 = (int)ceilf(cx + ro + 1), y0 = (int)floorf(cy - ro - 1), y1 = (int)ceilf(cy + ro + 1);
+  float mid = (ro + ri) * 0.5f, halfw = (ro - ri) * 0.5f;
+  for (int y = y0; y <= y1; y++) {
+    if (y < cy0 || y > cy1) continue;
+    float dy = y - cy;
+    for (int x = x0; x <= x1; x++) {
+      float dx = x - cx, d = sqrtf(dx * dx + dy * dy);
+      float cv = halfw + 0.5f - fabsf(d - mid); if (cv <= 0) continue; if (cv > 1) cv = 1;
+      float ang = atan2f(dy, dx) * 57.29578f; if (ang < deg0) ang += 360; if (ang < deg0) ang += 360;
+      if (ang > deg1) { ang -= 360; if (ang < deg0 || ang > deg1) continue; }
+      bpx(x, y, c, (uint8_t)(cv * a));
+    }
+  }
+  // round caps
+  float a0 = deg0 * 0.0174533f, a1 = deg1 * 0.0174533f;
+  if (deg1 - deg0 < 359) { disc(cx + mid * cosf(a0) + 0.5f, cy + mid * sinf(a0) + 0.5f, halfw, c, a); disc(cx + mid * cosf(a1) + 0.5f, cy + mid * sinf(a1) + 0.5f, halfw, c, a); }
+}
+void line(float x0, float y0, float x1, float y1, float w, uint16_t c, uint8_t a) {
+  float hw = w * 0.5f;
+  int bx0 = (int)floorf(min(x0, x1) - hw - 1), bx1 = (int)ceilf(max(x0, x1) + hw + 1), by0 = (int)floorf(min(y0, y1) - hw - 1), by1 = (int)ceilf(max(y0, y1) + hw + 1);
+  float vx = x1 - x0, vy = y1 - y0, L2 = vx * vx + vy * vy;
+  for (int y = by0; y <= by1; y++) {
+    if (y < cy0 || y > cy1) continue;
+    for (int x = bx0; x <= bx1; x++) {
+      float px_ = x, py_ = y, t = L2 > 0 ? ((px_ - x0) * vx + (py_ - y0) * vy) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      float dx = px_ - (x0 + t * vx), dy = py_ - (y0 + t * vy), d = sqrtf(dx * dx + dy * dy);
+      float cv = hw + 0.5f - d; if (cv <= 0) continue; if (cv > 1) cv = 1;
+      bpx(x, y, c, (uint8_t)(cv * a));
+    }
+  }
+}
+void tri(float x0, float y0, float x1, float y1, float x2, float y2, uint16_t c, uint8_t a) {
+  int bx0 = (int)floorf(min(x0, min(x1, x2)) - 1), bx1 = (int)ceilf(max(x0, max(x1, x2)) + 1);
+  int by0 = (int)floorf(min(y0, min(y1, y2)) - 1), by1 = (int)ceilf(max(y0, max(y1, y2)) + 1);
+  float ex[3] = {x1 - x0, x2 - x1, x0 - x2}, ey[3] = {y1 - y0, y2 - y1, y0 - y2}, ox[3] = {x0, x1, x2}, oy[3] = {y0, y1, y2};
+  float area = ex[0] * (y2 - y0) - ey[0] * (x2 - x0); float sgn = area >= 0 ? 1.0f : -1.0f;
+  float len[3]; for (int i = 0; i < 3; i++) { len[i] = sqrtf(ex[i] * ex[i] + ey[i] * ey[i]); if (len[i] < 1e-3f) len[i] = 1e-3f; }
+  for (int y = by0; y <= by1; y++) {
+    if (y < cy0 || y > cy1) continue;
+    for (int x = bx0; x <= bx1; x++) {
+      float m = 1e9f;
+      for (int i = 0; i < 3; i++) { float d = sgn * (ex[i] * (y - oy[i]) - ey[i] * (x - ox[i])) / len[i]; if (d < m) m = d; }
+      float cv = m + 0.5f; if (cv <= 0) continue; if (cv > 1) cv = 1;
+      bpx(x, y, c, (uint8_t)(cv * a));
+    }
   }
 }
 
@@ -262,22 +411,22 @@ static void pushStrip(const uint16_t* src, int srcX, int dstX, int w, int y0, in
   tft.endWrite();
 }
 
-// push=true : new screen (in fb) slides in from the right over `snap`
-// push=false: old screen (`snap`) slides out to the right revealing fb
+// iOS-style push: the new screen slides in from the right while the old one drifts left at 1/3 speed.
+// push=false is the reverse (pop).  `snap` = the old/leaving screen, framebuffer = the new/revealed screen.
 void transitionSlide(const uint16_t* snap, bool push, int y0, int h, int steps) {
   if (!snap || !px) return;
-  int prev = 0;
   for (int i = 1; i <= steps; i++) {
-    float t = (float)i / steps; t = 1 - (1 - t) * (1 - t);        // ease-out
+    float t = (float)i / steps; t = 1 - (1 - t) * (1 - t) * (1 - t);        // ease-out cubic
     int o = (int)(t * SCR_W); if (i == steps) o = SCR_W;
-    if (push) {
+    if (push) {                       // snap = under (old), px = over (new)
+      int sh = o / 3;                 // parallax of the old screen
+      pushStrip(snap, sh, 0, SCR_W - o, y0, h);
       pushStrip(px, 0, SCR_W - o, o, y0, h);
-    } else {
-      int x0 = o;                                                   // leaving screen left edge
-      pushStrip(snap, 0, x0, SCR_W - x0, y0, h);                   // moving part
-      pushStrip(px, prev, prev, x0 - prev, y0, h);                  // newly uncovered part
+    } else {                          // snap = over (leaving), px = under (revealed)
+      int sh = (SCR_W - o) / 3;
+      pushStrip(px, sh, 0, o, y0, h);       // revealed part, still parallax-shifted
+      pushStrip(snap, 0, o, SCR_W - o, y0, h);
     }
-    prev = o;
   }
 }
 

@@ -91,10 +91,10 @@ class LuaScreen : public ui::Screen {
       gfx::text(12, ui::CY + ui::CH - 14, "Press Back to close", F_SMALL, col::TEXT2, 0);
       return;
     }
-    fb.setViewport(0, ui::CY, SCR_W, ui::CH, true);
-    fb.fillRect(0, 0, SCR_W, ui::CH, col::BG);
+    gfx::clip(ui::CY, ui::CY + ui::CH - 1);
+    gfx::fill(0, ui::CY, SCR_W, ui::CH, col::BG);
     call("draw", 0, 150);
-    fb.resetViewport();
+    gfx::unclip();
   }
   void onTouch(const TouchEvt& e) override {
     if (failed) return;
@@ -134,17 +134,17 @@ class LuaScreen : public ui::Screen {
   void registerApi() {
     // gfx
     static const luaL_Reg g[] = {
-      {"clear", [](lua_State* L) { fb.fillRect(0, 0, SCR_W, ui::CH, C(L, 1)); return 0; }},
+      {"clear", [](lua_State* L) { gfx::fill(0, ui::CY, SCR_W, ui::CH, C(L, 1)); return 0; }},
       {"rgb", [](lua_State* L) { lua_pushinteger(L, RGB(I(L, 1), I(L, 2), I(L, 3))); return 1; }},
-      {"fill", [](lua_State* L) { fb.fillRect(I(L, 1), I(L, 2), I(L, 3), I(L, 4), C(L, 5)); return 0; }},
-      {"rect", [](lua_State* L) { fb.drawRect(I(L, 1), I(L, 2), I(L, 3), I(L, 4), C(L, 5)); return 0; }},
-      {"rrect", [](lua_State* L) { fb.fillRoundRect(I(L, 1), I(L, 2), I(L, 3), I(L, 4), I(L, 5), C(L, 6)); return 0; }},
-      {"line", [](lua_State* L) { fb.drawLine(I(L, 1), I(L, 2), I(L, 3), I(L, 4), C(L, 5)); return 0; }},
-      {"circle", [](lua_State* L) { fb.drawCircle(I(L, 1), I(L, 2), I(L, 3), C(L, 4)); return 0; }},
-      {"disc", [](lua_State* L) { fb.fillSmoothCircle(I(L, 1), I(L, 2), I(L, 3), C(L, 4), col::BG); return 0; }},
-      {"tri", [](lua_State* L) { fb.fillTriangle(I(L, 1), I(L, 2), I(L, 3), I(L, 4), I(L, 5), I(L, 6), C(L, 7)); return 0; }},
-      {"pixel", [](lua_State* L) { fb.drawPixel(I(L, 1), I(L, 2), C(L, 3)); return 0; }},
-      {"text", [](lua_State* L) { gfx::text(I(L, 1), I(L, 2), luaL_checkstring(L, 3), font(L, 5), C(L, 4), (int)luaL_optnumber(L, 6, 0)); return 0; }},
+      {"fill", [](lua_State* L) { gfx::fill(I(L, 1), I(L, 2) + ui::CY, I(L, 3), I(L, 4), C(L, 5)); return 0; }},
+      {"rect", [](lua_State* L) { gfx::squircleRing(I(L, 1), I(L, 2) + ui::CY, I(L, 3), I(L, 4), 0, 1, C(L, 5)); return 0; }},
+      {"rrect", [](lua_State* L) { gfx::squircle(I(L, 1), I(L, 2) + ui::CY, I(L, 3), I(L, 4), I(L, 5), C(L, 6)); return 0; }},
+      {"line", [](lua_State* L) { gfx::line(I(L, 1), I(L, 2) + ui::CY, I(L, 3), I(L, 4) + ui::CY, 1.4f, C(L, 5)); return 0; }},
+      {"circle", [](lua_State* L) { gfx::ring(I(L, 1), I(L, 2) + ui::CY, I(L, 3) + 0.5f, I(L, 3) - 0.8f, C(L, 4)); return 0; }},
+      {"disc", [](lua_State* L) { gfx::disc(I(L, 1), I(L, 2) + ui::CY, I(L, 3) + 0.5f, C(L, 4)); return 0; }},
+      {"tri", [](lua_State* L) { gfx::tri(I(L, 1), I(L, 2) + ui::CY, I(L, 3), I(L, 4) + ui::CY, I(L, 5), I(L, 6) + ui::CY, C(L, 7)); return 0; }},
+      {"pixel", [](lua_State* L) { gfx::fill(I(L, 1), I(L, 2) + ui::CY, 1, 1, C(L, 3)); return 0; }},
+      {"text", [](lua_State* L) { gfx::text(I(L, 1), I(L, 2) + ui::CY, luaL_checkstring(L, 3), font(L, 5), C(L, 4), (int)luaL_optnumber(L, 6, 0)); return 0; }},
       {"textw", [](lua_State* L) { lua_pushinteger(L, gfx::textW(luaL_checkstring(L, 1), font(L, 2))); return 1; }},
       {nullptr, nullptr}};
     luaL_newlib(L, g);

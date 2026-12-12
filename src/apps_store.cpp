@@ -34,7 +34,7 @@ ui::Screen* makeStore(int) {
     Item h1; h1.kind = Item::HEADER; h1.title = "Installed (" + String(inst.size()) + ")"; s.items.push_back(h1);
     if (!storage::ready()) { Item i; i.title = storage::stateText(); i.sub = "Apps are stored on the " SD_PART_LABEL " partition"; s.items.push_back(i); }
     for (auto& m : inst) {
-      Item it; it.title = m.name; it.sub = "v" + m.version + (m.author.length() ? "  by " + m.author : ""); it.kind = Item::NAV; it.icon = IC_NONE;
+      Item it; it.title = m.name; it.sub = "v" + m.version + (m.author.length() ? "  by " + m.author : ""); it.kind = Item::NAV; it.icon = IC_NONE; it.glyph = m.glyph.length() ? m.glyph : m.name.substring(0, 1); it.iconCol = m.color;
       it.onTap = [m] { launch(m.id); };
       it.onLong = [m, l] { ui::confirm("Uninstall " + m.name + "?", "The app and its data will be deleted.", [m, l] { appstore::uninstall(m.id); rescan(); l->refresh(); }, "Uninstall"); };
       s.items.push_back(it);
@@ -61,7 +61,7 @@ ui::Screen* makeStore(int) {
     for (auto& e : *online) {
       String have; bool isIn = appstore::isInstalled(e.id, &have);
       bool upd = isIn && appstore::compareVersions(have, e.version) < 0;
-      Item it; it.title = e.name; it.sub = e.desc; it.value = isIn ? (upd ? "Update" : "Installed") : "Get"; it.kind = Item::NAV; it.icon = IC_DOWNLOAD; it.iconCol = isIn && !upd ? col::GOOD : col::ACCENT2;
+      Item it; it.title = e.name; it.sub = e.desc; it.value = isIn ? (upd ? "Update" : "Installed") : "Get"; it.kind = Item::NAV; it.icon = IC_NONE; it.glyph = e.name.substring(0, 1); { static const uint16_t pal[6] = {RGB(10, 132, 255), RGB(48, 209, 88), RGB(255, 159, 10), RGB(191, 90, 242), RGB(255, 55, 95), RGB(100, 210, 255)}; uint32_t hsh = 0; for (size_t q = 0; q < e.id.length(); q++) hsh = hsh * 31 + e.id[q]; it.iconCol = pal[hsh % 6]; }
       appstore::StoreEntry en = e;
       it.onTap = [en, isIn, upd, l] {
         String body = en.desc + "\n\nVersion " + en.version + (en.author.length() ? "\nBy " + en.author : "") + (en.size ? "\nSize " + storage::humanSize(en.size) : "");

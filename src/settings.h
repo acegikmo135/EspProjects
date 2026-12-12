@@ -19,6 +19,8 @@ struct Settings {
   bool     tzAuto = true;
   int32_t  tzMin = 0;             // minutes east of UTC (used when tzAuto == false, or as detected value)
   bool     use24h = true;
+  bool     dark = true;           // iOS-style dark / light appearance
+  uint8_t  wall = 0;              // wallpaper index
   bool     tempF = false;
   bool     strictTls = true;      // verify HTTPS certificates (needs correct clock)
   double   lat = 0, lon = 0;      // location for weather

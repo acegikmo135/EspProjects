@@ -9,10 +9,10 @@ static void saveHi(const char* key, uint32_t v) { Preferences p; p.begin("games"
 
 // =================================================================== Snake
 class Snake : public ui::Screen {
-  static constexpr int N = 20, CELL = 12, OY = ui::CY + 36;
+  static constexpr int N = 18, CELL = 12, OX = 12, OY = ui::CY + 54;
   uint8_t sx[N * N], sy[N * N]; int len, dir, nextDir, fx, fy, score; bool dead, started; uint32_t acc, stepMs, best;
   int swx, swy;
-  void reset() { len = 3; for (int i = 0; i < len; i++) { sx[i] = 10 - i; sy[i] = 10; } dir = nextDir = 1; score = 0; dead = false; started = false; acc = 0; stepMs = 160; food(); }
+  void reset() { len = 3; for (int i = 0; i < len; i++) { sx[i] = 9 - i; sy[i] = 9; } dir = nextDir = 1; score = 0; dead = false; started = false; acc = 0; stepMs = 160; food(); }
   void food() { for (;;) { fx = esp_random() % N; fy = esp_random() % N; bool ok = true; for (int i = 0; i < len; i++) if (sx[i] == fx && sy[i] == fy) ok = false; if (ok) return; } }
   void step() {
     dir = nextDir; int nx = sx[0] + (dir == 1) - (dir == 3), ny = sy[0] + (dir == 2) - (dir == 0);
@@ -28,13 +28,14 @@ class Snake : public ui::Screen {
  public:
   Snake() { fps = 30; keepAwake = true; best = hiScore("snake"); reset(); }
   void draw() override {
-    gfx::text(12, ui::CY + 18, "Score " + String(score), F_MED, col::TEXT, 0); gfx::text(SCR_W - 12, ui::CY + 18, "Best " + String(best), F_SMALL, col::TEXT2, 2);
-    fb.fillRect(0, OY, N * CELL, N * CELL, col::SURFACE);
-    for (int i = 0; i < len; i++) gfx::rrect(sx[i] * CELL + 1, OY + sy[i] * CELL + 1, CELL - 2, CELL - 2, 3, i == 0 ? col::GOOD : RGB(46, 125, 50), col::SURFACE);
-    gfx::circle(fx * CELL + CELL / 2, OY + fy * CELL + CELL / 2, CELL / 2 - 1, col::BAD, col::SURFACE);
+    gfx::text(14, ui::CY + 26, "Score " + String(score), F_BIG, col::TEXT, 0); gfx::text(SCR_W - 14, ui::CY + 28, "Best " + String(best), F_SMALL, col::TEXT2, 2);
+    gfx::squircle(OX, OY, N * CELL, N * CELL, 16, col::SURFACE);
+    for (int i = 0; i < len; i++) gfx::squircle(OX + sx[i] * CELL + 1, OY + sy[i] * CELL + 1, CELL - 2, CELL - 2, 4, i == 0 ? col::GOOD : gfx::darken(col::GOOD, 0.25f));
+    gfx::disc(OX + fx * CELL + CELL / 2, OY + fy * CELL + CELL / 2, CELL / 2 - 1.2f, col::BAD);
     if (!started || dead) {
-      gfx::rrect(30, OY + 90, 180, 60, 12, col::BG, col::SURFACE);
-      gfx::text(120, OY + 110, dead ? "Game over" : "Swipe to start", F_MED, col::TEXT, 1); gfx::text(120, OY + 134, dead ? "Tap to play again" : "Swipe to steer", F_SMALL, col::TEXT2, 1);
+      gfx::shadow(OX + 24, OY + 74, 168, 64, 18, 10, 90);
+      gfx::squircle(OX + 24, OY + 74, 168, 64, 18, col::SURF2);
+      gfx::text(120, OY + 96, dead ? "Game over" : "Swipe to start", F_SEMI, col::TEXT, 1); gfx::text(120, OY + 118, dead ? "Tap to play again" : "Swipe to steer", F_TINY, col::TEXT2, 1);
     }
   }
   void onTouch(const TouchEvt& e) override {
@@ -56,7 +57,7 @@ ui::Screen* makeSnake() { return new Snake(); }
 // =================================================================== 2048
 class Game2048 : public ui::Screen {
   int b[4][4]; uint32_t score = 0, best; bool over = false;
-  static constexpr int OY = ui::CY + 62;
+  static constexpr int OY = ui::CY + 54;
   void spawn() { int free = 0; for (int r = 0; r < 4; r++) for (int c = 0; c < 4; c++) if (!b[r][c]) free++; if (!free) return; int k = esp_random() % free;
     for (int r = 0; r < 4; r++) for (int c = 0; c < 4; c++) if (!b[r][c] && k-- == 0) { b[r][c] = (esp_random() % 10) ? 2 : 4; return; } }
   void reset() { memset(b, 0, sizeof b); score = 0; over = false; spawn(); spawn(); }
@@ -77,20 +78,21 @@ class Game2048 : public ui::Screen {
  public:
   Game2048() { best = hiScore("g2048"); reset(); }
   void draw() override {
-    ui::card(8, ui::CY + 6, 100, 44); gfx::text(58, ui::CY + 18, "SCORE", F_TINY, col::TEXT2, 1); gfx::text(58, ui::CY + 36, String(score), F_MED, col::TEXT, 1);
-    ui::card(116, ui::CY + 6, 70, 44); gfx::text(151, ui::CY + 18, "BEST", F_TINY, col::TEXT2, 1); gfx::text(151, ui::CY + 36, String(best), F_MED, col::TEXT, 1);
-    ui::button(192, ui::CY + 6, 40, 44, "New", col::ACCENT2, col::WHITE, F_SMALL);
-    gfx::rrect(6, OY, 228, 228, 10, RGB(80, 74, 68), col::BG);
+    ui::card(12, ui::CY + 6, 96, 40); gfx::text(60, ui::CY + 18, "SCORE", F_TINY, col::TEXT2, 1); gfx::text(60, ui::CY + 35, String(score), F_SEMI, col::TEXT, 1);
+    ui::card(116, ui::CY + 6, 66, 40); gfx::text(149, ui::CY + 18, "BEST", F_TINY, col::TEXT2, 1); gfx::text(149, ui::CY + 35, String(best), F_SEMI, col::TEXT, 1);
+    ui::button(190, ui::CY + 6, 38, 40, "New", col::ACCENT, col::WHITE, F_SMALL);
+    uint16_t boardC = gfx::isDark() ? col::SURFACE : RGB(200, 200, 206), cellC = gfx::isDark() ? col::SURF2 : RGB(222, 222, 228);
+    gfx::squircle(12, OY, 216, 216, 14, boardC);
     for (int r = 0; r < 4; r++) for (int c = 0; c < 4; c++) {
-      int x = 10 + c * 56, y = OY + 4 + r * 56, v = b[r][c];
-      gfx::rrect(x, y, 52, 52, 6, v ? tileCol(v) : RGB(110, 102, 94), RGB(80, 74, 68));
-      if (v) gfx::text(x + 26, y + 26, String(v), v < 100 ? F_BIG : v < 1000 ? F_MED : F_SMALL, v <= 4 ? RGB(80, 70, 60) : col::WHITE, 1);
+      int x = 16 + c * 53, y = OY + 4 + r * 53, v = b[r][c];
+      gfx::squircle(x, y, 49, 49, 9, v ? tileCol(v) : cellC);
+      if (v) gfx::text(x + 24, y + 25, String(v), v < 100 ? F_BIG : v < 1000 ? F_MED : F_SMALL, v <= 4 ? RGB(80, 70, 60) : col::WHITE, 1);
     }
-    if (over) { gfx::rrect(30, OY + 84, 180, 60, 12, col::BG, RGB(80, 74, 68)); gfx::text(120, OY + 104, "No more moves", F_MED, col::TEXT, 1); gfx::text(120, OY + 128, "Tap New to retry", F_SMALL, col::TEXT2, 1); }
+    if (over) { gfx::shadow(30, OY + 78, 180, 60, 18, 10, 90); gfx::squircle(30, OY + 78, 180, 60, 18, col::SURF2); gfx::text(120, OY + 98, "No more moves", F_SEMI, col::TEXT, 1); gfx::text(120, OY + 120, "Tap New to retry", F_TINY, col::TEXT2, 1); }
   }
   void onTouch(const TouchEvt& e) override {
     if (e.ph != TouchEvt::UP) return;
-    if (e.isTap() && hit(e.x, e.y, 192, ui::CY + 6, 40, 44)) { reset(); return; }
+    if (e.isTap() && hit(e.x, e.y, 190, ui::CY + 6, 38, 40)) { reset(); return; }
     int dx = e.dx(), dy = e.dy(); if (over || (abs(dx) < 24 && abs(dy) < 24)) return;
     int d = abs(dx) > abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
     if (slide(d)) { spawn(); if (score > best) { best = score; saveHi("g2048", best); } if (!canMove()) over = true; }

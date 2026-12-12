@@ -7,23 +7,25 @@
 // RGB565 helper
 constexpr uint16_t RGB(uint8_t r, uint8_t g, uint8_t b) { return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3); }
 
-namespace col {   // dark Material-style palette
-constexpr uint16_t BG      = RGB(18, 20, 24);
-constexpr uint16_t SURFACE = RGB(32, 35, 42);
-constexpr uint16_t SURF2   = RGB(46, 50, 60);
-constexpr uint16_t BAR     = RGB(10, 11, 14);
-constexpr uint16_t TEXT    = RGB(236, 238, 242);
-constexpr uint16_t TEXT2   = RGB(150, 156, 168);
-constexpr uint16_t ACCENT  = RGB(66, 165, 245);
-constexpr uint16_t ACCENT2 = RGB(38, 110, 180);
-constexpr uint16_t GOOD    = RGB(102, 187, 106);
-constexpr uint16_t WARN    = RGB(255, 183, 77);
-constexpr uint16_t BAD     = RGB(239, 83, 80);
-constexpr uint16_t WHITE   = 0xFFFF;
-constexpr uint16_t BLACK   = 0x0000;
+// iOS-style semantic palette. Values are switched at run time by gfx::setTheme().
+namespace col {
+extern uint16_t BG;        // page background (grouped background)
+extern uint16_t SURFACE;   // cells / cards
+extern uint16_t SURF2;     // raised fills, pressed cells, tracks
+extern uint16_t BAR;       // status / nav bar
+extern uint16_t SEP;       // hairlines
+extern uint16_t TEXT;
+extern uint16_t TEXT2;     // secondary text
+extern uint16_t ACCENT;
+extern uint16_t ACCENT2;   // darker accent (pressed)
+extern uint16_t GOOD;
+extern uint16_t WARN;
+extern uint16_t BAD;
+constexpr uint16_t WHITE = 0xFFFF;
+constexpr uint16_t BLACK = 0x0000;
 }
 
-enum FontId { F_TINY = 0, F_SMALL, F_MED, F_BIG, F_HUGE };
+enum FontId { F_TINY = 0, F_SMALL, F_MED, F_BIG, F_HUGE, F_SEMI, F_CLOCK };
 
 namespace gfx {
 extern TFT_eSPI tft;
@@ -39,25 +41,52 @@ bool isDirty();
 void markClean();
 void dim(int y, int h);                         // darken a band (for modal dialogs)
 
-void setFont(FontId f);
+// ---- theme
+void setTheme(bool dark);
+bool isDark();
+extern uint8_t wallpaper;                       // 0..3
+const int WALLPAPERS = 4;
+const char* wallpaperName(int i);
+void drawWallpaper(int y, int h);               // vertical gradient background (home / lock)
+
+// ---- colour helpers
+uint16_t blend(uint16_t a, uint16_t b, uint8_t alpha);   // alpha 0..255 of a over b
+uint16_t mix(uint16_t a, uint16_t b, float t);           // 0 -> a, 1 -> b
+uint16_t lighten(uint16_t c, float amt);
+uint16_t darken(uint16_t c, float amt);
+
+// ---- text (anti-aliased Inter bitmap fonts)
 int  fontH(FontId f);
 int  textW(const String& s, FontId f);
 String fit(const String& s, int maxW, FontId f);   // ellipsize
-// datum: 0=left 1=center 2=right, y is vertical middle of text
+// align: 0=left 1=center 2=right, y is the vertical middle of the capital letters
 void text(int x, int y, const String& s, FontId f, uint16_t c, int align = 0);
 void textBox(int x, int y, int w, int h, const String& s, FontId f, uint16_t c, int align = 1); // centred in box
-// wrap into lines no wider than maxW (splits on \n and spaces)
-void wrap(const String& s, int maxW, FontId f, std::vector<String>& out);
+void wrap(const String& s, int maxW, FontId f, std::vector<String>& out);   // splits on \n and spaces
 
-void rrect(int x, int y, int w, int h, int r, uint16_t c, uint16_t bg);          // AA filled round rect
-void rrectO(int x, int y, int w, int h, int r, uint16_t c);                       // outline
-void circle(int x, int y, int r, uint16_t c, uint16_t bg);                        // AA filled circle
-uint16_t blend(uint16_t a, uint16_t b, uint8_t alpha);                            // alpha 0..255 of a over b
+// ---- primitives, all anti-aliased and alpha-capable (alpha 0..255)
+void clip(int y0, int y1);                      // restrict drawing to rows y0..y1 (inclusive)
+void unclip();
+void fill(int x, int y, int w, int h, uint16_t c, uint8_t a = 255);
+void gradV(int x, int y, int w, int h, uint16_t top, uint16_t bot);
+void squircle(int x, int y, int w, int h, int r, uint16_t c, uint8_t a = 255);
+void squircleG(int x, int y, int w, int h, int r, uint16_t top, uint16_t bot, uint8_t a = 255);
+void squircleRing(int x, int y, int w, int h, int r, int t, uint16_t c, uint8_t a = 255);
+void shadow(int x, int y, int w, int h, int r, int spread = 8, uint8_t strength = 90);
+void disc(int cx, int cy, float r, uint16_t c, uint8_t a = 255);
+void ring(int cx, int cy, float ro, float ri, uint16_t c, uint8_t a = 255);
+void arc(int cx, int cy, float ro, float ri, float deg0, float deg1, uint16_t c, uint8_t a = 255);   // degrees, 0 = east, clockwise
+void line(float x0, float y0, float x1, float y1, float w, uint16_t c, uint8_t a = 255);              // round caps
+void tri(float x0, float y0, float x1, float y1, float x2, float y2, uint16_t c, uint8_t a = 255);
+// legacy names (bg argument is ignored: everything blends with what is already on screen)
+inline void rrect(int x, int y, int w, int h, int r, uint16_t c, uint16_t = 0) { squircle(x, y, w, h, r, c); }
+inline void rrectO(int x, int y, int w, int h, int r, uint16_t c) { squircleRing(x, y, w, h, r, 1, c); }
+inline void circle(int x, int y, int r, uint16_t c, uint16_t = 0) { disc(x, y, r, c); }
 
-// Android-ish glyph icons (procedural). id from icons.h
-void icon(int id, int cx, int cy, int size, uint16_t fg, uint16_t bg = col::BG);
+// ---- glyph icons (procedural, SF-symbol-ish). id from icons.h
+void icon(int id, int cx, int cy, int size, uint16_t fg, uint16_t bg = 0);
 
-// slide-transition helpers
+// ---- slide-transition helpers
 void transitionSlide(const uint16_t* snap, bool push, int y0, int h, int steps);
 void snapshot(uint16_t* dst);                     // copy framebuffer
 uint16_t* allocSnap();

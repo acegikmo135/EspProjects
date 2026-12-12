@@ -34,6 +34,7 @@ void setup() {
     gfx::tft.drawString("PSRAM not found", 10, 120, 4); gfx::tft.drawString("Need ESP32-S3 N16R8 (octal PSRAM)", 10, 160, 2);
     while (true) delay(1000);
   }
+  gfx::wallpaper = cfg.wall; gfx::setTheme(cfg.dark);
   input::begin();
   splash("Starting...");
   splash("Mounting SD card");

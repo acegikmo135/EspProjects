@@ -49,7 +49,7 @@ static ui::Screen* makeWifi() {
     s.items.push_back(swRow("Wi-Fi", net::wifiOn() ? (net::connected() ? "Connected" : net::connecting() ? "Connecting..." : "Not connected") : "Off", net::wifiOn(), [&s](bool on) { net::setWifi(on); if (on) net::scanStart(); s.refresh(); }, IC_WIFI));
     if (!net::wifiOn()) return;
     if (net::connected()) {
-      Item c = row(net::ssid(), "IP " + net::ip() + "   " + String(net::rssi()) + " dBm", "Connected"); c.icon = IC_CHECK; c.iconCol = col::GOOD;
+      Item c = row(net::ssid(), "IP " + net::ip() + "   " + String(net::rssi()) + " dBm"); c.icon = IC_CHECK; c.iconCol = col::GOOD;
       String ss = net::ssid();
       c.onTap = [ss] { ui::menu(ss, {{"Disconnect", [] { net::disconnect(); }}, {"Forget network", [ss] { cfg.forgetNet(ss); net::disconnect(); }}}); };
       s.items.push_back(c);
@@ -60,7 +60,7 @@ static ui::Screen* makeWifi() {
       if (net::connected() && ap.ssid == net::ssid()) continue;
       bool saved = cfg.findNet(ap.ssid) != nullptr;
       Item it = row(ap.ssid, String(saved ? "Saved - " : "") + (ap.open ? "Open" : "Secured") + "   " + String(ap.rssi) + " dBm");
-      it.icon = ap.open ? IC_WIFI : IC_LOCK; it.iconCol = ap.rssi > -65 ? col::ACCENT2 : col::SURF2; it.kind = Item::NAV;
+      it.icon = ap.open ? IC_WIFI : IC_LOCK; it.iconCol = ap.rssi > -65 ? RGB(10, 132, 255) : RGB(142, 142, 147); it.kind = Item::NAV;
       String id = ap.ssid; bool open = ap.open;
       it.onTap = [id, saved, open] {
         if (saved) { const SavedNet* n = cfg.findNet(id); ui::menu(id, {{"Connect", [n] { if (n) net::connect(n->ssid, n->pass, false); }}, {"Forget", [id] { cfg.forgetNet(id); }}}); }
@@ -72,7 +72,7 @@ static ui::Screen* makeWifi() {
     for (auto& n : cfg.nets) {                       // saved but not in range
       bool seen = false; for (auto& ap : net::scanResults()) if (ap.ssid == n.ssid) seen = true;
       if (seen || (net::connected() && n.ssid == net::ssid())) continue;
-      Item it = row(n.ssid, "Saved - out of range"); it.icon = IC_WIFI; it.iconCol = col::SURF2;
+      Item it = row(n.ssid, "Saved - out of range"); it.icon = IC_WIFI; it.iconCol = RGB(142, 142, 147);
       String id = n.ssid; it.onTap = [id] { ui::menu(id, {{"Forget", [id] { cfg.forgetNet(id); }}}); };
       s.items.push_back(it);
     }
@@ -247,10 +247,10 @@ ui::Screen* makeSettings() {
   auto* l = new ListScreen("Settings");
   l->rebuild = [l](ListScreen& s) {
     s.items.push_back(header("Connectivity"));
-    s.items.push_back(navRow("Wi-Fi", net::wifiOn() ? (net::connected() ? net::ssid() : "Not connected") : "Off", IC_WIFI, col::ACCENT2, [] { ui::push(makeWifi()); }));
-    s.items.push_back(swRow("Bluetooth", phone::enabled() ? (phone::connected() ? "Phone connected" : "Visible as " + cfg.devName) : "Off", phone::enabled(), [l](bool on) { phone::setEnabled(on); l->refresh(); }, IC_BT, RGB(63, 81, 181)));
+    s.items.push_back(navRow("Wi-Fi", net::wifiOn() ? (net::connected() ? net::ssid() : "Not connected") : "Off", IC_WIFI, RGB(10, 132, 255), [] { ui::push(makeWifi()); }));
+    s.items.push_back(swRow("Bluetooth", phone::enabled() ? (phone::connected() ? "Phone connected" : "Visible as " + cfg.devName) : "Off", phone::enabled(), [l](bool on) { phone::setEnabled(on); l->refresh(); }, IC_BT, RGB(10, 132, 255)));
     s.items.push_back(swRow("Web file manager", cfg.webOn ? (net::connected() ? net::ip() : "Waiting for Wi-Fi") : "Upload files, apps and firmware from a PC", cfg.webOn,
-                            [l](bool on) { cfg.webOn = on; cfg.save(); if (!on) net::webStop(); l->refresh(); }, IC_WEB, RGB(0, 150, 136)));
+                            [l](bool on) { cfg.webOn = on; cfg.save(); if (!on) net::webStop(); l->refresh(); }, IC_WEB, RGB(48, 176, 199)));
     if (cfg.webOn) {
       Item wi = row("Web login details", "", net::connected() ? "Show" : "No Wi-Fi"); wi.kind = Item::NAV; wi.icon = IC_WEB; wi.iconCol = RGB(0, 150, 136);
       wi.onTap = [] { if (!net::connected()) { ui::alert("Web file manager", "Connect to Wi-Fi first."); return; }
@@ -264,26 +264,32 @@ ui::Screen* makeSettings() {
         ui::push(d); };
       s.items.push_back(wi);
     }
+    s.items.push_back(header("Appearance"));
+    s.items.push_back(swRow("Dark mode", "iOS-style dark or light look", cfg.dark, [l](bool on) { cfg.dark = on; cfg.save(); gfx::setTheme(on); l->refresh(); }, IC_MOON, RGB(94, 92, 230)));
+    Item wp = row("Wallpaper", "Home and lock screen", gfx::wallpaperName(cfg.wall)); wp.kind = Item::NAV; wp.icon = IC_IMAGE; wp.iconCol = RGB(255, 55, 95);
+    wp.onTap = [l] { std::vector<std::pair<String, std::function<void()>>> m;
+      for (int i = 0; i < gfx::WALLPAPERS; i++) { int w = i; m.push_back({gfx::wallpaperName(i), [w, l] { cfg.wall = w; gfx::wallpaper = w; cfg.save(); l->refresh(); }}); } ui::menu("Wallpaper", m); };
+    s.items.push_back(wp);
     s.items.push_back(header("Device"));
-    s.items.push_back(navRow("RGB LED", cfg.ledOn ? led::effectNames[cfg.ledEffect < led::FX_COUNT ? cfg.ledEffect : 0] : "Disabled", IC_APP, RGB(255, 143, 0), [] { ui::push(makeLed()); }));
-    s.items.push_back(swRow("Animations", "Slide transitions", cfg.anim, [](bool on) { cfg.anim = on; cfg.save(); }, IC_ANIM, RGB(171, 71, 188)));
+    s.items.push_back(navRow("RGB LED", cfg.ledOn ? led::effectNames[cfg.ledEffect < led::FX_COUNT ? cfg.ledEffect : 0] : "Disabled", IC_BULB, RGB(255, 159, 10), [] { ui::push(makeLed()); }));
+    s.items.push_back(swRow("Animations", "Slide transitions", cfg.anim, [](bool on) { cfg.anim = on; cfg.save(); }, IC_ANIM, RGB(191, 90, 242)));
     String lk = cfg.lockSec == 0 ? "Never" : cfg.lockSec < 60 ? String(cfg.lockSec) + " seconds" : String(cfg.lockSec / 60) + " min";
-    Item al = row("Auto-lock", "", lk); al.kind = Item::NAV; al.icon = IC_LOCK; al.iconCol = RGB(96, 125, 139);
+    Item al = row("Auto-lock", "", lk); al.kind = Item::NAV; al.icon = IC_LOCK; al.iconCol = RGB(142, 142, 147);
     al.onTap = [l] { std::vector<std::pair<String, std::function<void()>>> m; const struct { const char* n; int s; } o[] = {{"15 seconds", 15}, {"30 seconds", 30}, {"1 minute", 60}, {"2 minutes", 120}, {"5 minutes", 300}, {"Never", 0}};
       for (auto& x : o) { int sec = x.s; m.push_back({x.n, [sec, l] { cfg.lockSec = sec; cfg.save(); l->refresh(); }}); } ui::menu("Auto-lock after", m); };
     s.items.push_back(al);
-    s.items.push_back(navRow("Date & time", net::timeValid() ? net::clockStr() : "Not set", IC_TIME, RGB(0, 150, 136), [] { ui::push(makeTimeSettings()); }));
-    s.items.push_back(navRow("Storage", storage::stateText(), IC_SD, RGB(255, 152, 0), [] { ui::push(makeStorage()); }));
-    Item nm = row("Device name", "Shown to phones over Bluetooth", cfg.devName); nm.kind = Item::NAV; nm.icon = IC_PHONE; nm.iconCol = RGB(63, 81, 181);
+    s.items.push_back(navRow("Date & time", net::timeValid() ? net::clockStr() : "Not set", IC_TIME, RGB(48, 209, 88), [] { ui::push(makeTimeSettings()); }));
+    s.items.push_back(navRow("Storage", storage::stateText(), IC_SD, RGB(255, 159, 10), [] { ui::push(makeStorage()); }));
+    Item nm = row("Device name", cfg.devName); nm.kind = Item::NAV; nm.icon = IC_PHONE; nm.iconCol = RGB(63, 81, 181);
     nm.onTap = [l] { ui::textInput("Device name", cfg.devName, [l](const String& t) { if (t.length()) { cfg.devName = t; cfg.save(); ui::toast("Name applies after Bluetooth restart"); l->refresh(); } }); };
     s.items.push_back(nm);
     s.items.push_back(header("Apps & system"));
     Item su = row("App Store address", cfg.storeUrl); su.kind = Item::NAV; su.icon = IC_STORE; su.iconCol = RGB(30, 136, 229);
     su.onTap = [l] { ui::textInput("App Store index URL", cfg.storeUrl, [l](const String& t) { if (t.startsWith("http")) { cfg.storeUrl = t; cfg.save(); l->refresh(); } else ui::toast("URL must start with http"); }, false, true); };
     s.items.push_back(su);
-    s.items.push_back(swRow("Verify HTTPS certificates", "Recommended. Needs the clock to be set", cfg.strictTls, [](bool on) { cfg.strictTls = on; cfg.save(); }, IC_LOCK, RGB(67, 160, 71)));
-    s.items.push_back(navRow("System update", String("Version ") + FW_VERSION, IC_UPDATE, RGB(142, 36, 170), [] { ui::push(makeUpdate()); }));
-    s.items.push_back(navRow("About", "Hardware and memory", IC_INFO, RGB(96, 125, 139), [] { ui::push(makeAbout()); }));
+    s.items.push_back(swRow("Verify HTTPS certificates", "Recommended. Needs the clock to be set", cfg.strictTls, [](bool on) { cfg.strictTls = on; cfg.save(); }, IC_LOCK, RGB(48, 209, 88)));
+    s.items.push_back(navRow("System update", String("Version ") + FW_VERSION, IC_UPDATE, RGB(191, 90, 242), [] { ui::push(makeUpdate()); }));
+    s.items.push_back(navRow("About", "Hardware and memory", IC_INFO, RGB(142, 142, 147), [] { ui::push(makeAbout()); }));
   };
   l->ticker = [l](uint32_t) { static uint32_t t0 = 0; if (millis() - t0 > 1500) { t0 = millis(); l->refresh(); } };
   return l;

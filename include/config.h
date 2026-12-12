@@ -3,8 +3,8 @@
 //  ESP Mobile - board configuration (matches the wiring you gave; do not change)
 // ============================================================================
 #define FW_NAME      "ESP Mobile"
-#define FW_VERSION   "1.0.5"
-#define FW_VERSION_NUM 10005          // major*10000 + minor*100 + patch
+#define FW_VERSION   "2.0.0"
+#define FW_VERSION_NUM 20000          // major*10000 + minor*100 + patch
 
 // Display + touch (TFT_eSPI pins are set in platformio.ini build_flags)
 #define PIN_TFT_CS    4

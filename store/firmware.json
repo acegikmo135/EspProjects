@@ -1,8 +1,8 @@
 {
- "version": "1.0.5",
- "num": 10005,
+ "version": "2.0.0",
+ "num": 20000,
  "url": "../release/firmware-ota.bin",
- "sha256": "b46605377306f51b6cf6dd09739c80c37e3785f73ad472d85d427d1adba25459",
- "size": 1687552,
- "notes": "Onboard RGB LED support + faster downloads"
+ "sha256": "8daeb76557b5504cfd18228400244c00dc6038600ea57fe914b13191add58946",
+ "size": 1839920,
+ "notes": "iOS-style redesign: squircles, Inter fonts, dark/light themes, wallpapers, control centre"
 }

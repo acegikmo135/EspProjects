@@ -67,46 +67,75 @@ void showRecents() {
 // ------------------------------------------------------------------ launcher
 class Home : public ui::Screen {
   float off = 0, target = 0; bool dragging = false; float base = 0; int pressedIdx = -1; uint32_t downT = 0; bool longDone = false; bool horiz = false;
-  static constexpr int COLS = 4, ROWS = 3, PER = COLS * ROWS, GY = ui::CY + 72, CELLW = 60, CELLH = 66;
-  int pages() { int n = registry.size(); return max(1, (n + PER - 1) / PER); }
+  static constexpr int COLS = 4, CELLW = 60, ICON = 46, CAP0 = 8, CAP = 12, DOCK_Y = ui::CY + ui::CH - 60, DOCK_H = 56;
+  std::vector<int> grid, dock;
+  bool wallpaper() const override { return true; }
+  void build() {
+    grid.clear(); dock.clear();
+    static const char* favs[4] = {"settings", "files", "store", "weather"};
+    for (int f = 0; f < 4; f++) for (size_t i = 0; i < registry.size(); i++) if (registry[i].id == favs[f]) dock.push_back(i);
+    for (size_t i = 0; i < registry.size(); i++) if (std::find(dock.begin(), dock.end(), (int)i) == dock.end()) grid.push_back(i);
+  }
+  int pages() { build(); int n = grid.size(); return n <= CAP0 ? 1 : 1 + (n - CAP0 + CAP - 1) / CAP; }
+  static void slot(int k, int& pg, int& cx, int& cy) {
+    int s; if (k < CAP0) { pg = 0; s = k; } else { pg = 1 + (k - CAP0) / CAP; s = (k - CAP0) % CAP; }
+    int gy = pg == 0 ? ui::CY + 76 : ui::CY + 14;
+    cx = (s % COLS) * CELLW + CELLW / 2; cy = gy + (s / COLS) * 64 + ICON / 2;
+  }
   int idxAt(int x, int y) {
-    if (y < GY || y >= GY + ROWS * CELLH) return -1;
-    int pg = (int)((off + x) / SCR_W + 0.001f); if (fabsf(off - pg * SCR_W) > 2) return -1;
-    int c = x / CELLW, r = (y - GY) / CELLH; int i = pg * PER + r * COLS + c;
-    return i < (int)registry.size() ? i : -1;
+    build();
+    if (y >= DOCK_Y && y < DOCK_Y + DOCK_H) { int d = (x - 12) / 54; return (x >= 12 && d >= 0 && d < (int)dock.size()) ? dock[d] : -1; }
+    int pgNow = (int)(off / SCR_W + 0.5f); if (fabsf(off - pgNow * SCR_W) > 2) return -1;
+    for (size_t k = 0; k < grid.size(); k++) { int pg, cx, cy; slot(k, pg, cx, cy); if (pg == pgNow && abs(x - cx) < CELLW / 2 && y >= cy - ICON / 2 - 2 && y < cy + ICON / 2 + 16) return grid[k]; }
+    return -1;
+  }
+  void icon(int i, int cx, int cy, bool label, uint16_t fg) {
+    AppEntry& a = registry[i]; bool pr = i == pressedIdx;
+    ui::appIcon(cx, cy, pr ? 21 : 23, a.icon, a.color, a.glyph.length() ? a.glyph : a.name.substring(0, 1));
+    if (label) {
+      String t = gfx::fit(a.name, 58, F_TINY);
+      if (gfx::isDark()) gfx::text(cx, cy + ICON / 2 + 11, t, F_TINY, RGB(0, 0, 0), 1);
+      gfx::text(cx, cy + ICON / 2 + 10, t, F_TINY, fg, 1);
+    }
   }
  public:
   Home() { fps = 0; }
   void draw() override {
-    // widget
-    String t = net::clockStr();
-    gfx::text(14, ui::CY + 30, t, F_HUGE, col::TEXT, 0);
-    gfx::text(16, ui::CY + 58, net::dateStr(), F_SMALL, col::TEXT2, 0);
-    const net::Weather& w = net::weather();
-    if (w.valid) {
-      char b[16]; snprintf(b, sizeof b, "%.0f%s", w.temp, cfg.tempF ? "F" : "C");
-      drawWeatherIcon(w.code, SCR_W - 62, ui::CY + 26, 28, col::BG);
-      gfx::text(SCR_W - 14, ui::CY + 26, b, F_MED, col::TEXT, 2);
-      gfx::text(SCR_W - 14, ui::CY + 52, gfx::fit(w.city.length() ? w.city : String("Weather"), 100, F_SMALL), F_SMALL, col::TEXT2, 2);
-    } else if (net::connected()) gfx::text(SCR_W - 14, ui::CY + 40, gfx::fit(net::ssid(), 100, F_SMALL), F_SMALL, col::TEXT2, 2);
-    // pages
+    build();
+    bool dk = gfx::isDark(); uint16_t fg = dk ? col::WHITE : RGB(20, 20, 24), fg2 = dk ? RGB(210, 210, 220) : RGB(70, 70, 78);
     int np = pages();
-    for (int pg = 0; pg < np; pg++) {
-      float px0 = pg * SCR_W - off; if (px0 <= -SCR_W || px0 >= SCR_W) continue;
-      for (int k = 0; k < PER; k++) {
-        int i = pg * PER + k; if (i >= (int)registry.size()) break;
-        AppEntry& a = registry[i]; int cx = (int)px0 + (k % COLS) * CELLW + CELLW / 2, cy = GY + (k / COLS) * CELLH + 26;
-        if (i == pressedIdx) gfx::circle(cx, cy, 25, col::SURF2, col::BG);
-        ui::appIcon(cx, cy, 20, a.icon, a.color, a.glyph.length() ? a.glyph : a.name.substring(0, 1), i == pressedIdx ? col::SURF2 : col::BG);
-        gfx::text(cx, cy + 32, gfx::fit(a.name, 58, F_SMALL), F_SMALL, col::TEXT, 1);
-      }
+    // widget (page 1)
+    int wx = 12 - (int)off;
+    if (wx > -SCR_W) {
+      gfx::squircle(wx, ui::CY + 8, 216, 64, 20, dk ? col::BLACK : col::WHITE, dk ? 90 : 120);
+      gfx::squircleRing(wx, ui::CY + 8, 216, 64, 20, 1, col::WHITE, dk ? 40 : 90);
+      gfx::text(wx + 14, ui::CY + 33, net::clockStr(), F_HUGE, fg, 0);
+      gfx::text(wx + 15, ui::CY + 58, net::dateStr(), F_TINY, fg2, 0);
+      const net::Weather& w = net::weather();
+      if (w.valid) {
+        char b[16]; snprintf(b, sizeof b, "%.0f\x7F", w.temp);
+        drawWeatherIcon(w.code, wx + 216 - 64, ui::CY + 30, 28, 0);
+        gfx::text(wx + 216 - 14, ui::CY + 28, b, F_MED, fg, 2);
+        gfx::text(wx + 216 - 14, ui::CY + 52, gfx::fit(w.city.length() ? w.city : String("Weather"), 80, F_TINY), F_TINY, fg2, 2);
+      } else if (net::connected()) gfx::text(wx + 216 - 14, ui::CY + 40, gfx::fit(net::ssid(), 90, F_SMALL), F_SMALL, fg2, 2);
     }
-    if (np > 1) for (int i = 0; i < np; i++) { int x = SCR_W / 2 + (i - (np - 1) * 0.5f) * 12; gfx::circle(x, ui::CY + ui::CH - 6, i == (int)(off / SCR_W + 0.5f) ? 3 : 2, i == (int)(off / SCR_W + 0.5f) ? col::TEXT : col::SURF2, col::BG); }
+    for (size_t k = 0; k < grid.size(); k++) {
+      int pg, cx, cy; slot(k, pg, cx, cy); int x = cx + pg * SCR_W - (int)off;
+      if (x < -CELLW || x > SCR_W + CELLW) continue;
+      icon(grid[k], x, cy, true, fg);
+    }
+    // page dots
+    int cur = (int)(off / SCR_W + 0.5f);
+    if (np > 1) for (int i = 0; i < np; i++) { int x = SCR_W / 2 + (int)((i - (np - 1) * 0.5f) * 11); gfx::disc(x, DOCK_Y - 6, 2.3f, fg, i == cur ? 235 : 90); }
+    // dock
+    gfx::squircle(10, DOCK_Y, 220, DOCK_H, 20, dk ? col::BLACK : col::WHITE, dk ? 100 : 130);
+    gfx::squircleRing(10, DOCK_Y, 220, DOCK_H, 20, 1, col::WHITE, dk ? 40 : 90);
+    for (size_t d = 0; d < dock.size(); d++) icon(dock[d], 12 + d * 54 + 27 + 0, DOCK_Y + DOCK_H / 2, false, fg);
   }
   void onTouch(const TouchEvt& e) override {
     if (e.ph == TouchEvt::DOWN) { pressedIdx = idxAt(e.x, e.y); downT = millis(); longDone = false; dragging = false; base = off; horiz = false; }
     else if (e.ph == TouchEvt::MOVE) {
-      if (e.moved && abs(e.dx()) > abs(e.dy()) && e.y >= ui::CY + 72) horiz = true;
+      if (e.moved && abs(e.dx()) > abs(e.dy()) && e.y >= ui::CY + 8) horiz = true;
       if (horiz) { dragging = true; pressedIdx = -1; off = constrain(base - e.dx(), -40.0f, (pages() - 1) * (float)SCR_W + 40); target = off; }
       else if (e.moved) pressedIdx = -1;
     } else if (e.ph == TouchEvt::UP) {
