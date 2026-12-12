@@ -1,0 +1,45 @@
+{
+ "name": "ESP Mobile Store",
+ "apps": [
+  {
+   "id": "dice",
+   "name": "Dice",
+   "version": "1.1.0",
+   "author": "ESP Mobile",
+   "desc": "Roll one, two or three dice. Tap a die to roll.",
+   "url": "apps/dice.app",
+   "size": 1859,
+   "sha256": "15c6a5f67ff2a0e1a50add7d7a64355ec09e68528393d7545f45cfccfbd45a25"
+  },
+  {
+   "id": "paint",
+   "name": "Paint",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Finger painting with a colour palette and three brush sizes.",
+   "url": "apps/paint.app",
+   "size": 2105,
+   "sha256": "9562cda523bec5b8a72d26f3ca48d0a4789178b77764c89ef045e02685f9107d"
+  },
+  {
+   "id": "pong",
+   "name": "Pong",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Keep the ball alive. Drag to move the paddle.",
+   "url": "apps/pong.app",
+   "size": 1842,
+   "sha256": "bd78e159d8cc72cadab3c9614ac7a2427eb419d8dc3ff29a90cc12bf1690dabd"
+  },
+  {
+   "id": "tally",
+   "name": "Tally",
+   "version": "1.0.0",
+   "author": "ESP Mobile",
+   "desc": "Four persistent tap counters. Tap a name to rename it. Example of a multi-file app bundle.",
+   "url": "apps/tally.app",
+   "size": 1808,
+   "sha256": "bca4815bfaef7708fa856d17bf5386761dabffcc61265a6eb15afa4459a98eb8"
+  }
+ ]
+}

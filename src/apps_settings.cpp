@@ -1,0 +1,233 @@
+#include <algorithm>
+#include <memory>
+#include "apps.h"
+#include "net.h"
+#include "settings.h"
+#include "storage.h"
+#include "phone.h"
+#include "ota.h"
+#include "appstore.h"
+#include "config.h"
+#include <WiFi.h>
+#include <esp_ota_ops.h>
+
+namespace apps {
+using ui::Item; using ui::ListScreen;
+
+static Item header(const String& t) { Item i; i.kind = Item::HEADER; i.title = t; return i; }
+static Item row(const String& t, const String& sub = "", const String& val = "") { Item i; i.title = t; i.sub = sub; i.value = val; return i; }
+static Item navRow(const String& t, const String& sub, int icon, uint16_t c, std::function<void()> f) { Item i; i.kind = Item::NAV; i.title = t; i.sub = sub; i.icon = icon; i.iconCol = c; i.onTap = f; return i; }
+static Item swRow(const String& t, const String& sub, bool on, std::function<void(bool)> f, int icon = IC_NONE, uint16_t c = col::ACCENT) { Item i; i.kind = Item::SWITCH; i.title = t; i.sub = sub; i.on = on; i.onSwitch = f; i.icon = icon; i.iconCol = c; return i; }
+
+// ------------------------------------------------------------------ text viewer
+class TextViewer : public ui::Screen {
+  String title; std::vector<String> lines; ui::Scroller sc; int icon = IC_NONE; std::function<void()> act; bool tracking = false;
+ public:
+  TextViewer(const String& t, const String& text) : title(t) { gfx::wrap(text, 216, F_SMALL, lines); sc.maxPos = max(0, (int)lines.size() * 17 + 16 - ui::BODY_H); }
+  void setAction(int ic, std::function<void()> f) { icon = ic; act = f; }
+  void draw() override {
+    for (size_t i = 0; i < lines.size(); i++) { int y = ui::BODY_Y + 14 + (int)(i * 17 - sc.pos); if (y > ui::BODY_Y - 10 && y < ui::CY + ui::CH + 10) gfx::text(12, y, lines[i], F_SMALL, col::TEXT, 0); }
+    ui::appBar(title, icon);
+  }
+  void onTouch(const TouchEvt& e) override {
+    if (e.ph == TouchEvt::DOWN) { sc.down(e.y); tracking = true; }
+    else if (e.ph == TouchEvt::MOVE) sc.move(e.y);
+    else if (e.ph == TouchEvt::UP) { sc.up(); if (e.isTap() && icon && ui::inActionBtn(e.x, e.y) && act) act(); }
+  }
+  void onTick(uint32_t) override { if (sc.update()) ui::invalidate(); }
+};
+ui::Screen* makeTextViewer(const String& title, const String& text) { return new TextViewer(title, text); }
+
+// ------------------------------------------------------------------ Wi-Fi
+static ui::Screen* makeWifi() {
+  auto* l = new ListScreen("Wi-Fi");
+  l->actionIcon = IC_SYNC;
+  auto st = std::make_shared<int>(0);          // last seen scan status / connection signature
+  l->onAction = [l] { net::scanStart(); l->refresh(); };
+  l->rebuild = [](ListScreen& s) {
+    s.items.push_back(swRow("Wi-Fi", net::wifiOn() ? (net::connected() ? "Connected" : net::connecting() ? "Connecting..." : "Not connected") : "Off", net::wifiOn(), [&s](bool on) { net::setWifi(on); if (on) net::scanStart(); s.refresh(); }, IC_WIFI));
+    if (!net::wifiOn()) return;
+    if (net::connected()) {
+      Item c = row(net::ssid(), "IP " + net::ip() + "   " + String(net::rssi()) + " dBm", "Connected"); c.icon = IC_CHECK; c.iconCol = col::GOOD;
+      String ss = net::ssid();
+      c.onTap = [ss] { ui::menu(ss, {{"Disconnect", [] { net::disconnect(); }}, {"Forget network", [ss] { cfg.forgetNet(ss); net::disconnect(); }}}); };
+      s.items.push_back(c);
+    }
+    int sc = net::scanStatus();
+    s.items.push_back(header(sc == -2 ? "Scanning..." : "Available networks"));
+    for (auto& ap : net::scanResults()) {
+      if (net::connected() && ap.ssid == net::ssid()) continue;
+      bool saved = cfg.findNet(ap.ssid) != nullptr;
+      Item it = row(ap.ssid, String(saved ? "Saved - " : "") + (ap.open ? "Open" : "Secured") + "   " + String(ap.rssi) + " dBm");
+      it.icon = ap.open ? IC_WIFI : IC_LOCK; it.iconCol = ap.rssi > -65 ? col::ACCENT2 : col::SURF2; it.kind = Item::NAV;
+      String id = ap.ssid; bool open = ap.open;
+      it.onTap = [id, saved, open] {
+        if (saved) { const SavedNet* n = cfg.findNet(id); ui::menu(id, {{"Connect", [n] { if (n) net::connect(n->ssid, n->pass, false); }}, {"Forget", [id] { cfg.forgetNet(id); }}}); }
+        else if (open) net::connect(id, "", true);
+        else ui::textInput("Password for " + id, "", [id](const String& pw) { net::connect(id, pw, true); ui::toast("Connecting..."); }, true);
+      };
+      s.items.push_back(it);
+    }
+    for (auto& n : cfg.nets) {                       // saved but not in range
+      bool seen = false; for (auto& ap : net::scanResults()) if (ap.ssid == n.ssid) seen = true;
+      if (seen || (net::connected() && n.ssid == net::ssid())) continue;
+      Item it = row(n.ssid, "Saved - out of range"); it.icon = IC_WIFI; it.iconCol = col::SURF2;
+      String id = n.ssid; it.onTap = [id] { ui::menu(id, {{"Forget", [id] { cfg.forgetNet(id); }}}); };
+      s.items.push_back(it);
+    }
+  };
+  l->ticker = [l, st](uint32_t) {
+    static uint32_t t0 = 0; if (millis() - t0 < 600) return; t0 = millis();
+    int sig = net::scanStatus() * 7 + net::connected() * 3 + net::connecting() + (int)cfg.nets.size() * 13;
+    if (sig != *st) { *st = sig; l->refresh(); }
+  };
+  net::scanStart();
+  return l;
+}
+
+// ------------------------------------------------------------------ date & time
+static ui::Screen* makeTimeSettings() {
+  auto* l = new ListScreen("Date & time");
+  l->rebuild = [l](ListScreen& s) {
+    s.items.push_back(swRow("Automatic time zone", "Detected from your IP address", cfg.tzAuto, [l](bool on) { cfg.tzAuto = on; cfg.save(); if (on) net::geoLocate(); l->refresh(); }, IC_TIME, col::ACCENT2));
+    char tz[24]; snprintf(tz, sizeof tz, "UTC%+d:%02d", cfg.tzMin / 60, abs(cfg.tzMin % 60));
+    Item z = row("Time zone", cfg.tzAuto ? "Automatic" : "Tap to change", tz); z.kind = Item::NAV;
+    z.onTap = [l] {
+      if (cfg.tzAuto) { ui::toast("Turn off automatic time zone first"); return; }
+      static const struct { int m; const char* n; } Z[] = {{-480, "UTC-08:00 Pacific"}, {-420, "UTC-07:00 Mountain"}, {-360, "UTC-06:00 Central"}, {-300, "UTC-05:00 Eastern"}, {-180, "UTC-03:00 Brasilia"},
+        {0, "UTC+00:00 London / UTC"}, {60, "UTC+01:00 Paris / Berlin"}, {120, "UTC+02:00 Athens / Cairo"}, {180, "UTC+03:00 Moscow / Riyadh"}, {240, "UTC+04:00 Dubai"}, {300, "UTC+05:00 Karachi"},
+        {330, "UTC+05:30 India"}, {345, "UTC+05:45 Nepal"}, {360, "UTC+06:00 Dhaka"}, {420, "UTC+07:00 Bangkok"}, {480, "UTC+08:00 Singapore / China"}, {540, "UTC+09:00 Tokyo / Seoul"}, {600, "UTC+10:00 Sydney"}, {720, "UTC+12:00 Auckland"}};
+      auto* pick = new ListScreen("Time zone");
+      pick->rebuild = [l](ListScreen& s) { for (auto& z : Z) { Item it = row(z.n); it.on = cfg.tzMin == z.m; if (it.on) it.value = "*"; int m = z.m; it.onTap = [m, l] { cfg.tzMin = m; cfg.save(); net::applyTz(); ui::pop(); l->refresh(); }; s.items.push_back(it); } };
+      ui::push(pick);
+    };
+    s.items.push_back(z);
+    s.items.push_back(swRow("24-hour clock", "", cfg.use24h, [](bool on) { cfg.use24h = on; cfg.save(); }));
+    s.items.push_back(swRow("Fahrenheit", "Weather temperature unit", cfg.tempF, [](bool on) { cfg.tempF = on; cfg.save(); }));
+    Item n = row("Current time", net::timeValid() ? net::clockStr(true) + "  " + net::dateStr() : "Not synchronised yet");
+    s.items.push_back(n);
+    Item sync = row("Synchronise now", "Uses NTP over Wi-Fi"); sync.kind = Item::BUTTON; sync.onTap = [l] { if (!net::connected()) ui::toast("Not connected to Wi-Fi"); else { net::applyTz(); ui::toast("Syncing..."); } l->refresh(); };
+    s.items.push_back(sync);
+  };
+  return l;
+}
+
+// ------------------------------------------------------------------ storage
+static ui::Screen* makeStorage() {
+  auto* l = new ListScreen("Storage");
+  l->rebuild = [l](ListScreen& s) {
+    Item st = row("SD card", storage::stateText()); st.icon = IC_SD; st.iconCol = storage::ready() ? col::GOOD : col::BAD; s.items.push_back(st);
+    if (storage::ready()) {
+      s.items.push_back(row("Partition", String(SD_PART_LABEL) + "  (" + storage::how() + ")", storage::fsType()));
+      s.items.push_back(row("Partition size", "", storage::humanSize((uint64_t)storage::partMB() * 1048576)));
+      s.items.push_back(row("Whole card", "Never touched except the partition above", storage::humanSize((uint64_t)storage::cardMB() * 1048576)));
+      Item fr = row("Free space", "Tap to calculate", ""); fr.kind = Item::BUTTON;
+      fr.onTap = [l] { ui::busyBegin("Reading file system", false); ui::busyUpdate("Counting free clusters..."); uint64_t f = storage::freeBytes(); ui::busyEnd(); ui::toast(storage::humanSize(f) + " free of " + storage::humanSize(storage::totalBytes())); };
+      s.items.push_back(fr);
+    } else {
+      Item h = row("How to prepare the card", "Make a FAT32/exFAT partition and set its label (or GPT name) to " SD_PART_LABEL ". Other partitions are ignored."); h.sub = "Label the partition " SD_PART_LABEL; s.items.push_back(h);
+    }
+    Item rm = row("Mount / retry"); rm.kind = Item::BUTTON; rm.onTap = [l] { ui::busyBegin("Mounting SD", false); ui::busyUpdate("Looking for " SD_PART_LABEL); bool ok = storage::begin(); ui::busyEnd(); if (ok) rescan(); ui::toast(storage::stateText()); l->refresh(); };
+    s.items.push_back(rm);
+  };
+  return l;
+}
+
+// ------------------------------------------------------------------ about
+static ui::Screen* makeAbout() {
+  auto* l = new ListScreen("About");
+  l->rebuild = [](ListScreen& s) {
+    char b[48];
+    s.items.push_back(row(FW_NAME, "Mini smartphone for ESP32-S3", FW_VERSION));
+    snprintf(b, sizeof b, "%s rev %d, %d core(s)", ESP.getChipModel(), ESP.getChipRevision(), ESP.getChipCores()); s.items.push_back(row("Chip", b));
+    snprintf(b, sizeof b, "%u MHz", (unsigned)getCpuFrequencyMhz()); s.items.push_back(row("CPU", "", b));
+    s.items.push_back(row("Flash", "", storage::humanSize(ESP.getFlashChipSize())));
+    snprintf(b, sizeof b, "%s free of %s", storage::humanSize(ESP.getFreePsram()).c_str(), storage::humanSize(ESP.getPsramSize()).c_str()); s.items.push_back(row("PSRAM", b));
+    snprintf(b, sizeof b, "%s free", storage::humanSize(ESP.getFreeHeap()).c_str()); s.items.push_back(row("Memory", b));
+    s.items.push_back(row("Running slot", "", ota::runningPartition()));
+    s.items.push_back(row("Wi-Fi MAC", WiFi.macAddress()));
+    s.items.push_back(row("IP address", "", net::ip()));
+    snprintf(b, sizeof b, "%lud %02lu:%02lu:%02lu", millis() / 86400000UL, (millis() / 3600000UL) % 24, (millis() / 60000UL) % 60, (millis() / 1000UL) % 60); s.items.push_back(row("Uptime", "", b));
+    snprintf(b, sizeof b, "%.1f C", temperatureRead()); s.items.push_back(row("Chip temperature", "", b));
+  };
+  l->ticker = [l](uint32_t) { static uint32_t t0 = 0; if (millis() - t0 > 1000) { t0 = millis(); l->refresh(); } };
+  return l;
+}
+
+// ------------------------------------------------------------------ updates (OTA)
+static void flashDone(bool ok, const String& err) {
+  if (ok) ui::confirm("Update installed", "Restart now to run the new firmware?", [] { delay(200); ESP.restart(); }, "Restart");
+  else ui::alert("Update failed", err);
+}
+static void doOtaUrl(const ota::Info& info) {
+  ui::busyBegin("Downloading update");
+  String err; bool ok = ota::fromUrl(info, [&](size_t d, size_t t) { char b[40]; snprintf(b, sizeof b, "%u / %u KB", (unsigned)(d / 1024), (unsigned)(t / 1024)); return ui::busyUpdate(b, t ? (int)(d * 100 / t) : -1); }, err);
+  ui::busyEnd(); flashDone(ok, err);
+}
+static void doOtaFile(const String& path) {
+  ui::busyBegin("Installing update");
+  String err; bool ok = ota::fromFile(path, [&](size_t d, size_t t) { return ui::busyUpdate(storage::baseName(path), (int)(d * 100 / t)); }, err);
+  ui::busyEnd(); flashDone(ok, err);
+}
+void otaFromSdFile(const String& path) { ui::confirm("Install firmware?", storage::baseName(path) + " will replace the current firmware. Keep power connected.", [path] { doOtaFile(path); }, "Install"); }
+
+ui::Screen* makeUpdate() {
+  auto* l = new ListScreen("System update");
+  l->rebuild = [l](ListScreen& s) {
+    Item v = row("Current version", String("Running from slot ") + ota::runningPartition(), FW_VERSION); v.icon = IC_INFO; s.items.push_back(v);
+    Item chk = row("Check online", "Looks for firmware.json next to the store index"); chk.kind = Item::NAV; chk.icon = IC_UPDATE; chk.iconCol = col::ACCENT2;
+    chk.onTap = [] {
+      if (!net::connected()) { ui::toast("Connect to Wi-Fi first"); return; }
+      ui::busyBegin("Checking for updates", false); ui::busyUpdate(ota::manifestUrl());
+      ota::Info info; String err; bool ok = ota::check(info, err); ui::busyEnd();
+      if (!ok) { ui::alert("Update check failed", err); return; }
+      if (info.num > FW_VERSION_NUM) ui::confirm("Version " + info.version + " available", info.notes + "\nDownload and install now? Keep the device powered.", [info] { doOtaUrl(info); }, "Install");
+      else ui::alert("Up to date", "You are running the latest version (" FW_VERSION ").");
+    };
+    s.items.push_back(chk);
+    s.items.push_back(header("From SD card"));
+    std::vector<storage::DirEntry> es; std::vector<String> bins;
+    if (storage::listDir("/update", es)) for (auto& e : es) if (!e.isDir && e.name.endsWith(".bin")) bins.push_back("/update/" + e.name);
+    if (storage::exists("/firmware.bin")) bins.push_back("/firmware.bin");
+    if (!storage::ready()) s.items.push_back(row("SD card not mounted"));
+    else if (bins.empty()) s.items.push_back(row("No firmware found", "Copy the OTA .bin to /update/ on the " SD_PART_LABEL " partition"));
+    for (auto& p : bins) { Item it = row(storage::baseName(p), storage::humanSize(storage::fileSize(p))); it.icon = IC_FILE; it.kind = Item::NAV; it.onTap = [p] { otaFromSdFile(p); }; s.items.push_back(it); }
+    s.items.push_back(header("From a computer"));
+    Item w = row("Web uploader", net::connected() ? "http://" + net::ip() + "/  (user: esp)" : "Connect to Wi-Fi, enable Web files in the quick panel"); s.items.push_back(w);
+  };
+  return l;
+}
+
+// ------------------------------------------------------------------ settings root
+ui::Screen* makeSettings() {
+  auto* l = new ListScreen("Settings");
+  l->rebuild = [l](ListScreen& s) {
+    s.items.push_back(header("Connectivity"));
+    s.items.push_back(navRow("Wi-Fi", net::wifiOn() ? (net::connected() ? net::ssid() : "Not connected") : "Off", IC_WIFI, col::ACCENT2, [] { ui::push(makeWifi()); }));
+    s.items.push_back(swRow("Bluetooth", phone::enabled() ? (phone::connected() ? "Phone connected" : "Visible as " + cfg.devName) : "Off", phone::enabled(), [l](bool on) { phone::setEnabled(on); l->refresh(); }, IC_BT, RGB(63, 81, 181)));
+    s.items.push_back(swRow("Web file manager", cfg.webOn ? (net::connected() ? "http://" + net::ip() + "  user esp / " + cfg.webPass : "Waiting for Wi-Fi") : "Upload files, apps and firmware from a PC", cfg.webOn,
+                            [l](bool on) { cfg.webOn = on; cfg.save(); if (!on) net::webStop(); l->refresh(); }, IC_WEB, RGB(0, 150, 136)));
+    s.items.push_back(header("Device"));
+    s.items.push_back(swRow("Animations", "Slide transitions", cfg.anim, [](bool on) { cfg.anim = on; cfg.save(); }, IC_ANIM, RGB(171, 71, 188)));
+    String lk = cfg.lockSec == 0 ? "Never" : cfg.lockSec < 60 ? String(cfg.lockSec) + " seconds" : String(cfg.lockSec / 60) + " min";
+    Item al = row("Auto-lock", "", lk); al.kind = Item::NAV; al.icon = IC_LOCK; al.iconCol = RGB(96, 125, 139);
+    al.onTap = [l] { std::vector<std::pair<String, std::function<void()>>> m; const struct { const char* n; int s; } o[] = {{"15 seconds", 15}, {"30 seconds", 30}, {"1 minute", 60}, {"2 minutes", 120}, {"5 minutes", 300}, {"Never", 0}};
+      for (auto& x : o) { int sec = x.s; m.push_back({x.n, [sec, l] { cfg.lockSec = sec; cfg.save(); l->refresh(); }}); } ui::menu("Auto-lock after", m); };
+    s.items.push_back(al);
+    s.items.push_back(navRow("Date & time", net::timeValid() ? net::clockStr() : "Not set", IC_TIME, RGB(0, 150, 136), [] { ui::push(makeTimeSettings()); }));
+    s.items.push_back(navRow("Storage", storage::stateText(), IC_SD, RGB(255, 152, 0), [] { ui::push(makeStorage()); }));
+    Item nm = row("Device name", "Shown to phones over Bluetooth", cfg.devName); nm.kind = Item::NAV; nm.icon = IC_PHONE; nm.iconCol = RGB(63, 81, 181);
+    nm.onTap = [l] { ui::textInput("Device name", cfg.devName, [l](const String& t) { if (t.length()) { cfg.devName = t; cfg.save(); ui::toast("Name applies after Bluetooth restart"); l->refresh(); } }); };
+    s.items.push_back(nm);
+    s.items.push_back(header("Apps & system"));
+    Item su = row("App Store address", cfg.storeUrl); su.kind = Item::NAV; su.icon = IC_STORE; su.iconCol = RGB(30, 136, 229);
+    su.onTap = [l] { ui::textInput("App Store index URL", cfg.storeUrl, [l](const String& t) { if (t.startsWith("http")) { cfg.storeUrl = t; cfg.save(); l->refresh(); } else ui::toast("URL must start with http"); }, false, true); };
+    s.items.push_back(su);
+    s.items.push_back(swRow("Verify HTTPS certificates", "Recommended. Needs the clock to be set", cfg.strictTls, [](bool on) { cfg.strictTls = on; cfg.save(); }, IC_LOCK, RGB(67, 160, 71)));
+    s.items.push_back(navRow("System update", String("Version ") + FW_VERSION, IC_UPDATE, RGB(142, 36, 170), [] { ui::push(makeUpdate()); }));
+    s.items.push_back(navRow("About", "Hardware and memory", IC_INFO, RGB(96, 125, 139), [] { ui::push(makeAbout()); }));
+  };
+  l->ticker = [l](uint32_t) { static uint32_t t0 = 0; if (millis() - t0 > 1500) { t0 = millis(); l->refresh(); } };
+  return l;
+}
+}  // namespace apps

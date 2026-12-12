@@ -1,0 +1,8 @@
+{
+ "version": "1.0.0",
+ "num": 10000,
+ "url": "../release/firmware-ota.bin",
+ "sha256": "be3442f9879fc96e86198b5aab882735debbea68af352077a661013b89be9839",
+ "size": 1682304,
+ "notes": "Initial release"
+}
