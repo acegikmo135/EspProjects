@@ -1,8 +1,8 @@
 {
- "version": "1.0.1",
- "num": 10001,
+ "version": "1.0.2",
+ "num": 10002,
  "url": "../release/firmware-ota.bin",
- "sha256": "064296de51de57cb1698967b47d2089cf3190b9df5ed385959b2d45a5093ea08",
- "size": 1682384,
- "notes": "SD card moved to its own SPI bus (GPIO10-13); fixes display/touch freezing"
+ "sha256": "318fd029f3861940d3866cf183f2f929547cdea92d1bea73269e4bd2daba67a5",
+ "size": 1682800,
+ "notes": "Web login details moved to their own screen (text no longer cut off)"
 }

@@ -205,8 +205,14 @@ ui::Screen* makeSettings() {
     s.items.push_back(header("Connectivity"));
     s.items.push_back(navRow("Wi-Fi", net::wifiOn() ? (net::connected() ? net::ssid() : "Not connected") : "Off", IC_WIFI, col::ACCENT2, [] { ui::push(makeWifi()); }));
     s.items.push_back(swRow("Bluetooth", phone::enabled() ? (phone::connected() ? "Phone connected" : "Visible as " + cfg.devName) : "Off", phone::enabled(), [l](bool on) { phone::setEnabled(on); l->refresh(); }, IC_BT, RGB(63, 81, 181)));
-    s.items.push_back(swRow("Web file manager", cfg.webOn ? (net::connected() ? "http://" + net::ip() + "  user esp / " + cfg.webPass : "Waiting for Wi-Fi") : "Upload files, apps and firmware from a PC", cfg.webOn,
+    s.items.push_back(swRow("Web file manager", cfg.webOn ? (net::connected() ? net::ip() : "Waiting for Wi-Fi") : "Upload files, apps and firmware from a PC", cfg.webOn,
                             [l](bool on) { cfg.webOn = on; cfg.save(); if (!on) net::webStop(); l->refresh(); }, IC_WEB, RGB(0, 150, 136)));
+    if (cfg.webOn) {
+      Item wi = row("Web login details", "", net::connected() ? "Show" : "No Wi-Fi"); wi.kind = Item::NAV; wi.icon = IC_WEB; wi.iconCol = RGB(0, 150, 136);
+      wi.onTap = [] { if (!net::connected()) { ui::alert("Web file manager", "Connect to Wi-Fi first."); return; }
+        ui::push(makeTextViewer("Web login", "Open in a browser on the same Wi-Fi:\n\nhttp://" + net::ip() + "\n\nUser:\nesp\n\nPassword:\n" + cfg.webPass)); };
+      s.items.push_back(wi);
+    }
     s.items.push_back(header("Device"));
     s.items.push_back(swRow("Animations", "Slide transitions", cfg.anim, [](bool on) { cfg.anim = on; cfg.save(); }, IC_ANIM, RGB(171, 71, 188)));
     String lk = cfg.lockSec == 0 ? "Never" : cfg.lockSec < 60 ? String(cfg.lockSec) + " seconds" : String(cfg.lockSec / 60) + " min";

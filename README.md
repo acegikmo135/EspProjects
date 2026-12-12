@@ -3,10 +3,10 @@
 ## Flash (prebuilt, merged image)
 
 ```bash
-python -m esptool --chip esp32s3 --port COM6 --baud 921600 write_flash -z 0x0 release/esp-mobile-v1.0.1-merged.bin
+python -m esptool --chip esp32s3 --port COM6 --baud 921600 write_flash -z 0x0 release/esp-mobile-v1.0.2-merged.bin
 ```
 
-`release/esp-mobile-v1.0.1-merged.bin` contains bootloader + partition table + app (16 MB layout, two 6.25 MB OTA slots).
+`release/esp-mobile-v1.0.2-merged.bin` contains bootloader + partition table + app (16 MB layout, two 6.25 MB OTA slots).
 `release/firmware-ota.bin` is the app-only image for OTA updates. OTA from GitHub: Settings -> Update checks `store/firmware.json` next to the store index URL.
 
 > Status: compiled and logic-tested on a host (partition finder, Lua apps/sandbox), **not yet run on real hardware**.
