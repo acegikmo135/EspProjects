@@ -1,6 +1,7 @@
 // Lua 5.4 runtime for installable apps (.app packages).  Sandboxed: no io/os/package/debug libraries,
 // file access limited to <app>/data/, per-callback time budget, 2 MB memory cap.
 #include "apps.h"
+#include "led.h"
 #include "storage.h"
 #include "net.h"
 #include "appstore.h"
@@ -41,7 +42,7 @@ class LuaScreen : public ui::Screen {
   uint32_t deadline = 0; uint32_t acc = 0; bool hasTick = false, hasDraw = false, hasTouch = false, hasBack = false, hasExit = false;
 
   explicit LuaScreen(const String& d) : dir(d) { id = storage::baseName(d); name = id; }
-  ~LuaScreen() { if (L) { call("exit", 0, 200); lua_close(L); L = nullptr; } if (cur == this) cur = nullptr; }
+  ~LuaScreen() { led::release(); if (L) { call("exit", 0, 200); lua_close(L); L = nullptr; } if (cur == this) cur = nullptr; }
 
   static void hook(lua_State* L, lua_Debug*) { if (cur && millis() > cur->deadline) luaL_error(L, "script took too long"); }
   void budget(uint32_t ms) { deadline = millis() + ms; }
@@ -208,6 +209,14 @@ class LuaScreen : public ui::Screen {
       {"list", [](lua_State* L) { std::vector<storage::DirEntry> es; storage::listDir(cur->dir + "/data", es); lua_newtable(L); int i = 1; for (auto& e : es) { lua_pushstring(L, e.name.c_str()); lua_rawseti(L, -2, i++); } return 1; }},
       {nullptr, nullptr}};
     luaL_newlib(L, f); lua_setglobal(L, "fs");
+
+    // led (onboard RGB LED; override is dropped when the app exits)
+    static const luaL_Reg ld[] = {
+      {"set", [](lua_State* L) { led::set(constrain(I(L, 1), 0, 255), constrain(I(L, 2), 0, 255), constrain(I(L, 3), 0, 255)); return 0; }},
+      {"off", [](lua_State*) { led::off(); return 0; }},
+      {"release", [](lua_State*) { led::release(); return 0; }},
+      {nullptr, nullptr}};
+    luaL_newlib(L, ld); lua_setglobal(L, "led");
 
     // sys
     static const luaL_Reg s[] = {

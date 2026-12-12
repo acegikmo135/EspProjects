@@ -10,6 +10,11 @@ struct Settings {
   bool     wifiOn = true;
   bool     bleOn = false;
   bool     webOn = false;
+  bool     ledOn = true;          // onboard RGB LED enabled at all
+  uint8_t  ledPin = 48;           // 48 (DevKitC-1 v1.0) or 38 (v1.1)
+  uint8_t  ledBright = 20;        // percent
+  uint8_t  ledEffect = 7;         // led::Effect (default: notifications only)
+  uint32_t ledColor = 0x2196F3;
   bool     autoUpd = true;        // check for firmware updates online once after Wi-Fi connects
   bool     tzAuto = true;
   int32_t  tzMin = 0;             // minutes east of UTC (used when tzAuto == false, or as detected value)

@@ -11,6 +11,7 @@ local sc = { gfx.rgb(244, 67, 54), gfx.rgb(76, 175, 80), gfx.rgb(33, 150, 243) }
 function init() math.randomseed(time.ms()); app.fps(0) end
 function draw()
   local c = gfx.rgb(rgb[1], rgb[2], rgb[3])
+  if led then led.set(rgb[1], rgb[2], rgb[3]) end
   gfx.rrect(6, 6, 228, 100, 14, c)
   local lum = rgb[1] + rgb[2] + rgb[3] > 380
   gfx.text(120, 40, string.format("#%02X%02X%02X", rgb[1], rgb[2], rgb[3]), lum and gfx.col.black or gfx.col.white, 4, 1)

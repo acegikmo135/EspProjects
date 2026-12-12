@@ -14,6 +14,7 @@ void Settings::load() {
   wifiOn = pf.getBool("wifi", true);
   bleOn = pf.getBool("ble", false);
   webOn = pf.getBool("web", false);
+  ledOn = pf.getBool("ledon", true); ledPin = pf.getUChar("ledpin", 48); ledBright = pf.getUChar("ledbr", 20); ledEffect = pf.getUChar("ledfx", 7); ledColor = pf.getUInt("ledcol", 0x2196F3);
   autoUpd = pf.getBool("autoupd", true);
   tzAuto = pf.getBool("tzauto", true);
   tzMin = pf.getInt("tz", 0);

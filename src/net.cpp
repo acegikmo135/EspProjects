@@ -66,6 +66,7 @@ void connect(const String& s, const String& p, bool save) {
   if (!wantWifi) setWifi(true);
   pendSsid = s; pendPass = p; pendSave = save; lastErr = "";
   WiFi.disconnect(false, false);
+  WiFi.setSleep(false);                  // modem sleep throttles throughput badly; we are USB/mains powered
   WiFi.begin(s.c_str(), p.length() ? p.c_str() : nullptr);
   connecting_ = true; connT0 = millis();
 }
@@ -208,14 +209,14 @@ bool httpDownload(const String& url, const std::function<bool(const uint8_t*, si
     if (code == 200) {
       int len = c->http.getSize(); total = len > 0 ? len : 0;
       WiFiClient* s = c->http.getStreamPtr();
-      static uint8_t buf[2048]; size_t done = 0; uint32_t t0 = millis(); ok = true;
+      static uint8_t buf[8192]; size_t done = 0; uint32_t t0 = millis(), lastProg = 0; ok = true;
       while ((c->http.connected() || s->available()) && (len < 0 || done < (size_t)len)) {
         int n = s->available();
         if (n > 0) {
           n = s->readBytes(buf, min(n, (int)sizeof buf));
           if (!sink(buf, n)) { ok = false; msg = "Write failed"; break; }
           done += n; t0 = millis();
-          if (progress && !progress(done, total)) { ok = false; msg = "Cancelled"; break; }
+          if (progress && millis() - lastProg > 250) { lastProg = millis(); if (!progress(done, total)) { ok = false; msg = "Cancelled"; break; } }
         } else {
           if (millis() - t0 > 15000) { ok = false; msg = "Timeout"; break; }
           delay(1); idle();

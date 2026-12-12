@@ -1,8 +1,8 @@
 {
- "version": "1.0.4",
- "num": 10004,
+ "version": "1.0.5",
+ "num": 10005,
  "url": "../release/firmware-ota.bin",
- "sha256": "d9d5d060d7d26983db97982a0dfc44644a09221d08f2986a06ec229904b52273",
- "size": 1684672,
- "notes": "Fix text viewer dropping line breaks; web login on its own list screen"
+ "sha256": "b46605377306f51b6cf6dd09739c80c37e3785f73ad472d85d427d1adba25459",
+ "size": 1687552,
+ "notes": "Onboard RGB LED support + faster downloads"
 }

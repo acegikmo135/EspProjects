@@ -24,6 +24,7 @@ function tick(ms)
   t = t - ms
   if t <= 0 then pos = pos + 1
     if pos > #seq then lit = false; app.fps(0); pos = 0 else lit = seq[pos][1]; t = seq[pos][2] * 150 end
+    if led then if lit then led.set(255, 160, 0) else led.off() end end
     app.redraw() end
 end
 function draw()
@@ -39,7 +40,7 @@ end
 function touch(p, x, y)
   if p ~= "up" or y < 246 then return end
   if x < 120 then app.input("Message", text, function(s) text = s:sub(1, 40); build(); app.redraw() end)
-  elseif pos > 0 then pos = 0; lit = false; app.fps(0)
+  elseif pos > 0 then pos = 0; lit = false; app.fps(0); if led then led.off() end
   else pos = 0; t = 0; app.fps(30) end
   app.redraw()
 end

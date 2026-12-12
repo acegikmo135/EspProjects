@@ -3,10 +3,10 @@
 ## Flash (prebuilt, merged image)
 
 ```bash
-python -m esptool --chip esp32s3 --port COM6 --baud 921600 write_flash -z 0x0 release/esp-mobile-v1.0.4-merged.bin
+python -m esptool --chip esp32s3 --port COM6 --baud 921600 write_flash -z 0x0 release/esp-mobile-v1.0.5-merged.bin
 ```
 
-`release/esp-mobile-v1.0.4-merged.bin` contains bootloader + partition table + app (16 MB layout, two 6.25 MB OTA slots).
+`release/esp-mobile-v1.0.5-merged.bin` contains bootloader + partition table + app (16 MB layout, two 6.25 MB OTA slots).
 `release/firmware-ota.bin` is the app-only image for OTA updates. OTA from GitHub: Settings -> Update checks `store/firmware.json` next to the store index URL.
 
 > Status: compiled and logic-tested on a host (partition finder, Lua apps/sandbox), **not yet run on real hardware**.
@@ -50,9 +50,12 @@ Nordic UART service (6E400001-B5A3-F393-E0A9-E50E24DCCA9E). Use any "nRF Connect
 
 ## App store & apps
 Apps are Lua 5.4 files (`.app`). Header: `--@id --@name --@version --@author --@desc --@glyph --@color`. Multi-file bundles: `ESPAPP1\n` then `@file <name> <len>\n<bytes>\n` (see `tools/pack_app.py`).
-Callbacks: `init, draw, touch(phase,x,y), tick(ms), back, exit`. Modules: `gfx`, `app`, `time`, `net`, `fs` (sandboxed to the app's data dir), `sys`. Examples in `store/src/`.
+Callbacks: `init, draw, touch(phase,x,y), tick(ms), back, exit`. Modules: `gfx`, `app`, `time`, `net`, `fs` (sandboxed to the app's data dir), `led` (`led.set(r,g,b)`, `led.off()`, `led.release()` - onboard RGB LED, released when the app exits), `sys`. Examples in `store/src/`.
 Install: copy to `/install/` on the SD card, or open the Store app (Wi-Fi). Online installs verify SHA-256 from `store/index.json`.
 Build the store: `python3 tools/build_store.py`. The default store URL (Settings → Store) points at this repo's branch; change it after merging.
 
 ## Building
 `pio run` (PlatformIO, espressif32 6.9.0). Tests: `python3 tools/test_partfinder.py`, `python3 tools/test_lua_apps.py`.
+
+## Onboard RGB LED
+Settings -> RGB LED: enable/disable completely, effect (solid, breathe, rainbow, police, fire, blink, notifications-only), colour, brightness, pin (GPIO48 default, GPIO38 on some boards). Notifications flash it orange when enabled.

@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "led.h"
 #include "net.h"
 #include "settings.h"
 #include "storage.h"
@@ -127,6 +128,7 @@ void notify(const String& app, const String& title, const String& body) {
   nots.insert(nots.begin(), {app, title, body, millis()});
   if (nots.size() > 20) nots.pop_back();
   toast(title.length() ? title : body); redraw = true;
+  led::flash(255, 120, 0, 600);
 }
 
 struct Tile { const char* label; int icon; std::function<bool()> state; std::function<void()> act; };

@@ -2,7 +2,7 @@
 --@name Torch
 --@version 1.0.0
 --@author ESP Mobile
---@desc Full-screen lamp in white, warm, red and more. Tap to change colour, bottom-left for strobe.
+--@desc Full-screen lamp in white, warm, red and more, mirrored on the onboard RGB LED. Tap to change colour, bottom-left for strobe.
 --@glyph L
 --@color #FBC02D
 
@@ -11,6 +11,7 @@ local i, strobe, on = 1, false, true
 function init() app.fps(0) end
 function draw()
   local c = cols[i]
+  if led then if on then led.set(c[1], c[2], c[3]) else led.off() end end
   local rgb = on and gfx.rgb(c[1], c[2], c[3]) or gfx.col.black
   gfx.fill(0, 0, gfx.W, gfx.H, rgb)
   local fg = (c[1] + c[2] + c[3] > 400) and gfx.col.black or gfx.col.white

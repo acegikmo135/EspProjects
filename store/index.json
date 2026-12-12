@@ -18,8 +18,8 @@
    "author": "ESP Mobile",
    "desc": "Mix colours with RGB sliders. Shows hex and RGB565 values.",
    "url": "apps/colorlab.app",
-   "size": 1779,
-   "sha256": "2a44ee324d429c9dae5ce2b8e1b10387b48964f03f362ac276c1bd2af2abd7a2"
+   "size": 1829,
+   "sha256": "ef6b89173edf29253d255c45d3dd20119acdac88fd285ac76d76c35dbe23ba34"
   },
   {
    "id": "convert",
@@ -98,8 +98,8 @@
    "author": "ESP Mobile",
    "desc": "Type text, see its Morse code and play it as a flashing signal.",
    "url": "apps/morse.app",
-   "size": 2226,
-   "sha256": "2d06a9326fe57a60cf6102b3258c22e05baa6973618ba6b78cafbb0b00b8bcda"
+   "size": 2325,
+   "sha256": "3cdfcd530ef089ae9c284c18b9488489828966dd33a0338c3bc877558b31c1c7"
   },
   {
    "id": "nettools",
@@ -138,8 +138,8 @@
    "author": "ESP Mobile",
    "desc": "Focus timer: 25 min work, 5 min break, with a notification.",
    "url": "apps/pomodoro.app",
-   "size": 2130,
-   "sha256": "d419ffbc000c7e8f4fc77625e5b992c95d43c0bbf42ad6a3d9083a4544cc51a5"
+   "size": 2256,
+   "sha256": "4243411139b47d62859627d1b020bb4c5580ecf72136173e3233edb6a36a49ae"
   },
   {
    "id": "pong",
@@ -158,8 +158,8 @@
    "author": "ESP Mobile",
    "desc": "Tap as soon as the screen turns green. Best time is saved.",
    "url": "apps/reaction.app",
-   "size": 1489,
-   "sha256": "f1991e5c76c63d6976400e35af10be49c5c38c7d52d5c0877a7e5d419787b429"
+   "size": 1662,
+   "sha256": "31c3e756950fe2c7a66df4d5a6164e55fc450954d9571eff7e19537e4ea3055e"
   },
   {
    "id": "scicalc",
@@ -226,10 +226,10 @@
    "name": "Torch",
    "version": "1.0.0",
    "author": "ESP Mobile",
-   "desc": "Full-screen lamp in white, warm, red and more. Tap to change colour, bottom-left for strobe.",
+   "desc": "Full-screen lamp in white, warm, red and more, mirrored on the onboard RGB LED. Tap to change colour, bottom-left for strobe.",
    "url": "apps/torch.app",
-   "size": 1005,
-   "sha256": "8b9026d06a1eba2403e8418da171189ab9f0dc7df07ad5fd5300a9da1c34ce54"
+   "size": 1112,
+   "sha256": "14aeb54f6ec7d893fc12b7c0b244d266bc6035688ded76d291289cfb27658f96"
   },
   {
    "id": "worldclock",

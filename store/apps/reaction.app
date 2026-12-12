@@ -11,6 +11,7 @@ function init() best = tonumber(fs.read("best") or "0") or 0; math.randomseed(ti
 function draw()
   local bg = state == "wait" and gfx.rgb(198, 40, 40) or state == "go" and gfx.rgb(46, 160, 67) or gfx.rgb(30, 90, 160)
   gfx.fill(0, 0, gfx.W, gfx.H, bg)
+  if led then if state == 'wait' then led.set(255, 0, 0) elseif state == 'go' then led.set(0, 255, 0) elseif state == 'early' then led.set(255, 0, 0) else led.off() end end
   local m = state == "idle" and "Tap to start" or state == "wait" and "Wait for green..." or state == "go" and "TAP NOW!" or state == "early" and "Too early!" or (ms .. " ms")
   gfx.text(120, 110, m, gfx.col.white, 3, 1)
   if state == "done" or state == "early" then gfx.text(120, 150, "Tap to retry", gfx.col.white, 1, 1) end

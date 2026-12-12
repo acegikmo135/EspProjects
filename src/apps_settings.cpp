@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <memory>
 #include "apps.h"
+#include "led.h"
 #include "net.h"
 #include "settings.h"
 #include "storage.h"
@@ -211,6 +212,36 @@ ui::Screen* makeUpdate() {
   return l;
 }
 
+// ------------------------------------------------------------------ onboard RGB LED
+static ui::Screen* makeLed() {
+  auto* l = new ListScreen("RGB LED");
+  l->rebuild = [l](ListScreen& s) {
+    s.items.push_back(swRow("Enable LED", "Turn the onboard RGB LED completely off", cfg.ledOn, [l](bool on) { cfg.ledOn = on; cfg.save(); led::applyConfig(); l->refresh(); }, IC_APP, RGB(255, 143, 0)));
+    if (!cfg.ledOn) return;
+    Item fx = row("Effect", "", led::effectNames[cfg.ledEffect < led::FX_COUNT ? cfg.ledEffect : 0]); fx.kind = Item::NAV; fx.icon = IC_ANIM; fx.iconCol = RGB(171, 71, 188);
+    fx.onTap = [l] { std::vector<std::pair<String, std::function<void()>>> m;
+      for (int i = 0; i < led::FX_COUNT; i++) m.push_back({led::effectNames[i], [i, l] { cfg.ledEffect = i; cfg.save(); led::applyConfig(); l->refresh(); }});
+      ui::menu("LED effect", m); };
+    s.items.push_back(fx);
+    static const struct { const char* n; uint32_t c; } cols[] = {{"Blue", 0x2196F3}, {"Red", 0xF44336}, {"Green", 0x4CAF50}, {"Orange", 0xFF9800}, {"Purple", 0x9C27B0}, {"Cyan", 0x00BCD4}, {"Pink", 0xFF4081}, {"White", 0xFFFFFF}};
+    String cn = "Custom"; for (auto& c : cols) if (c.c == cfg.ledColor) cn = c.n;
+    Item cl = row("Colour", "Used by Solid, Breathe and Blink", cn); cl.kind = Item::NAV; cl.icon = IC_BOLT; cl.iconCol = RGB((cfg.ledColor >> 16) & 255, (cfg.ledColor >> 8) & 255, cfg.ledColor & 255);
+    cl.onTap = [l] { std::vector<std::pair<String, std::function<void()>>> m;
+      for (auto& c : cols) { uint32_t v = c.c; m.push_back({c.n, [v, l] { cfg.ledColor = v; cfg.save(); l->refresh(); }}); } ui::menu("LED colour", m); };
+    s.items.push_back(cl);
+    Item br = row("Brightness", "", String(cfg.ledBright) + "%"); br.kind = Item::NAV; br.icon = IC_INFO; br.iconCol = RGB(255, 193, 7);
+    br.onTap = [l] { std::vector<std::pair<String, std::function<void()>>> m;
+      for (int v : {5, 10, 20, 40, 70, 100}) m.push_back({String(v) + "%", [v, l] { cfg.ledBright = v; cfg.save(); l->refresh(); }}); ui::menu("LED brightness", m); };
+    s.items.push_back(br);
+    Item pn = row("LED pin", "GPIO48 on most boards, GPIO38 on some", "GPIO" + String(cfg.ledPin)); pn.kind = Item::NAV; pn.icon = IC_INFO; pn.iconCol = col::SURF2;
+    pn.onTap = [l] { std::vector<std::pair<String, std::function<void()>>> m;
+      for (int v : {48, 38}) m.push_back({"GPIO" + String(v), [v, l] { cfg.ledPin = v; cfg.save(); led::applyConfig(); l->refresh(); }}); ui::menu("LED pin", m); };
+    s.items.push_back(pn);
+    s.items.push_back(header("Apps can also drive the LED (Torch, Morse, Reaction, Pomodoro, Color Lab)"));
+  };
+  return l;
+}
+
 // ------------------------------------------------------------------ settings root
 ui::Screen* makeSettings() {
   auto* l = new ListScreen("Settings");
@@ -234,6 +265,7 @@ ui::Screen* makeSettings() {
       s.items.push_back(wi);
     }
     s.items.push_back(header("Device"));
+    s.items.push_back(navRow("RGB LED", cfg.ledOn ? led::effectNames[cfg.ledEffect < led::FX_COUNT ? cfg.ledEffect : 0] : "Disabled", IC_APP, RGB(255, 143, 0), [] { ui::push(makeLed()); }));
     s.items.push_back(swRow("Animations", "Slide transitions", cfg.anim, [](bool on) { cfg.anim = on; cfg.save(); }, IC_ANIM, RGB(171, 71, 188)));
     String lk = cfg.lockSec == 0 ? "Never" : cfg.lockSec < 60 ? String(cfg.lockSec) + " seconds" : String(cfg.lockSec / 60) + " min";
     Item al = row("Auto-lock", "", lk); al.kind = Item::NAV; al.icon = IC_LOCK; al.iconCol = RGB(96, 125, 139);

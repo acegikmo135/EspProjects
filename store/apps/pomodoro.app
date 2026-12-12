@@ -21,6 +21,7 @@ function tick(ms)
   app.redraw()
 end
 function draw()
+  if led then if running then if mode == "focus" then led.set(255, 60, 0) else led.set(0, 200, 60) end else led.off() end end
   local col = mode == "focus" and gfx.rgb(230, 74, 25) or gfx.col.good
   gfx.text(120, 20, mode == "focus" and "FOCUS" or "BREAK", col, 2, 1)
   local frac = left / len()

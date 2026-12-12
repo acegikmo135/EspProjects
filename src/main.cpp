@@ -4,6 +4,7 @@
 #include "gfx.h"
 #include "input.h"
 #include "ui.h"
+#include "led.h"
 #include "storage.h"
 #include "settings.h"
 #include "net.h"
@@ -26,6 +27,7 @@ void setup() {
   delay(100);
   Serial.printf("\n%s %s  heap=%u psram=%u\n", FW_NAME, FW_VERSION, ESP.getFreeHeap(), ESP.getPsramSize());
   cfg.load();
+  led::begin();
   if (!gfx::begin()) {
     Serial.println("Framebuffer allocation failed (is PSRAM enabled?)");
     gfx::tft.fillScreen(TFT_RED); gfx::tft.setTextColor(TFT_WHITE, TFT_RED);
@@ -52,6 +54,7 @@ void setup() {
 void loop() {
   net::loop();
   phone::loop();
+  led::loop();
   apps::clockPoll();
   apps::updatePoll();
   ui::run();
