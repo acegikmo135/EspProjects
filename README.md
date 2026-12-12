@@ -3,26 +3,35 @@
 ## Flash (prebuilt, merged image)
 
 ```bash
-python -m esptool --chip esp32s3 --port COM6 --baud 921600 write_flash -z 0x0 release/esp-mobile-v1.0.0-merged.bin
+python -m esptool --chip esp32s3 --port COM6 --baud 921600 write_flash -z 0x0 release/esp-mobile-v1.0.1-merged.bin
 ```
 
-`release/esp-mobile-v1.0.0-merged.bin` contains bootloader + partition table + app (16 MB layout, two 6.25 MB OTA slots).
-`release/firmware-ota.bin` is the app-only image for OTA updates.
+`release/esp-mobile-v1.0.1-merged.bin` contains bootloader + partition table + app (16 MB layout, two 6.25 MB OTA slots).
+`release/firmware-ota.bin` is the app-only image for OTA updates. OTA from GitHub: Settings -> Update checks `store/firmware.json` next to the store index URL.
 
 > Status: compiled and logic-tested on a host (partition finder, Lua apps/sandbox), **not yet run on real hardware**.
 > If something misbehaves on your board, open the serial monitor at 115200 and report the log.
 
-## Wiring (unchanged from your setup)
+## Wiring
+Display + touch (unchanged):
 | Signal | GPIO | | Signal | GPIO |
 |---|---|---|---|---|
 | TFT CS | 4 | | Touch CS | 17 |
 | RST | 5 | | Touch IRQ | 18 |
-| DC | 6 | | **SD CS** | **8** |
-| MOSI | 7 | | SCK | 15 |
-| MISO | 16 | | VCC / LED | 5V / 3V3 |
+| DC | 6 | | SCK (TFT+touch) | 15 |
+| MOSI (TFT+touch) | 7 | | MISO (TFT+touch) | 16 |
 
-The SD module shares SCK/MOSI/MISO with the display and touch; only its CS (GPIO8) is separate. GPIO35/36/37 are never used.
-Caveat: some cheap SD modules do not tri-state MISO when CS is high; if the display/touch misbehave with the card inserted, use a module with a 74LVC125 buffer that does.
+SD card module - **its own separate SPI bus** (does not touch the display lines):
+| SD module | GPIO |
+|---|---|
+| CS | **10** |
+| MOSI | **11** |
+| SCK | **12** |
+| MISO | **13** |
+| VCC | 5V |
+| GND | GND |
+
+GPIO35/36/37 (PSRAM) and 26-32 (flash) are never used.
 
 ## SD card
 Create a partition (~30 GB, FAT32 or exFAT) and name it **ESP-SDC** (GPT partition name or filesystem volume label). The firmware wraps the card in a block device clamped to that partition: it never mounts or writes to any other partition. (To find the right one it only *reads* other partitions' boot sector/root directory for the label.) No partition named ESP-SDC → SD stays unmounted.

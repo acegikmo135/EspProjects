@@ -20,13 +20,14 @@ class PartDev : public FsBlockDeviceInterface {
   bool writeSectors(uint32_t s, const uint8_t* src, size_t n) override { return (uint64_t)s + n <= cnt && d->writeSectors(off + s, src, n); }
 };
 
-// SPI driver for SdFat that SHARES the display's SPI bus. Crucially end() does nothing: SdFat's default driver
-// would call SPI.end() on error paths, which would kill the display bus.
+// SPI driver for SdFat on its OWN SPI bus (FSPI, separate pins from the display/touch bus on HSPI), so SD traffic can never
+// disturb the display or touch. end() does nothing so error paths cannot tear the bus down.
+static SPIClass sdSpi(FSPI);
 class SharedBusDriver : public SdSpiBaseClass {
  public:
-  SPIClass* spi = nullptr; SPISettings st{250000, MSBFIRST, SPI_MODE0};
+  SPIClass* spi = nullptr; bool up = false; SPISettings st{250000, MSBFIRST, SPI_MODE0};
   void activate() override { spi->beginTransaction(st); }
-  void begin(SdSpiConfig) override {}                       // bus already initialised by TFT_eSPI (pins 15/16/7)
+  void begin(SdSpiConfig) override { if (!up) { spi->begin(PIN_SD_SCK, PIN_SD_MISO, PIN_SD_MOSI, -1); up = true; } }
   void deactivate() override { spi->endTransaction(); }
   void end() override {}
   uint8_t receive() override { return spi->transfer(0xFF); }
@@ -60,7 +61,7 @@ static void dateTimeCb(uint16_t* date, uint16_t* tm, uint8_t* ms10) {
 bool begin() {
   end();
   FsDateTime::setCallback(dateTimeCb);
-  busDrv.spi = &TFT_eSPI::getSPIinstance();          // share the already-initialised display bus (pins 15/16/7)
+  busDrv.spi = &sdSpi;                                 // dedicated bus on GPIO10-13, independent of the display bus
   pinMode(PIN_SD_CS, OUTPUT); digitalWrite(PIN_SD_CS, HIGH);
   bool ok = card.begin(SdSpiConfig(PIN_SD_CS, SHARED_SPI, SD_SCK_MHZ(SD_SPI_MHZ), &busDrv));   // init always runs at 250 kHz first
   if (!ok) { st = S_NO_CARD; return false; }

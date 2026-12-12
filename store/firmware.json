@@ -1,8 +1,8 @@
 {
- "version": "1.0.0",
- "num": 10000,
+ "version": "1.0.1",
+ "num": 10001,
  "url": "../release/firmware-ota.bin",
- "sha256": "be3442f9879fc96e86198b5aab882735debbea68af352077a661013b89be9839",
- "size": 1682304,
- "notes": "Initial release"
+ "sha256": "064296de51de57cb1698967b47d2089cf3190b9df5ed385959b2d45a5093ea08",
+ "size": 1682384,
+ "notes": "SD card moved to its own SPI bus (GPIO10-13); fixes display/touch freezing"
 }
