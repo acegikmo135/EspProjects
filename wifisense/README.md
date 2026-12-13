@@ -1,0 +1,57 @@
+# WiFi Sense - room presence + approximate location from Wi-Fi disturbances
+
+Four boards, one room. Two ESP8266 send ESP-NOW "probe" frames at 40 Hz; an ESP32 and an ESP32-S3 receive them and read the
+**CSI** (channel state information, per-subcarrier amplitude) and RSSI of every frame. A person moving through a link changes it.
+The ESP32-S3 (hub) fuses the 4 links, estimates where the disturbance is, and serves a **3D web UI** from its own Wi-Fi access point.
+
+| Board | Role | Firmware | LED |
+|---|---|---|---|
+| ESP8266 #1 | TX1 - transmitter at corner A | `wifisense-tx1-esp8266.bin` | onboard GPIO2 |
+| ESP8266 #2 | TX2 - transmitter at corner B | `wifisense-tx2-esp8266.bin` | onboard GPIO2 |
+| ESP32 Dev Module | RX - CSI receiver at corner C (opposite TX1) | `wifisense-rx-esp32-merged.bin` | onboard GPIO2 |
+| ESP32-S3 N16R8 | HUB - receiver at corner D (opposite TX2), AP, web UI | `wifisense-hub-s3-merged.bin` | RGB LED GPIO48 |
+
+## Flash
+
+```bash
+python -m esptool --chip esp32s3 --port COMx --baud 921600 write_flash -z 0x0 release/wifisense-hub-s3-merged.bin
+python -m esptool --chip esp32   --port COMx --baud 921600 write_flash -z 0x0 release/wifisense-rx-esp32-merged.bin
+python -m esptool --chip esp8266 --port COMx --baud 460800 write_flash 0x0 release/wifisense-tx1-esp8266.bin
+python -m esptool --chip esp8266 --port COMx --baud 460800 write_flash 0x0 release/wifisense-tx2-esp8266.bin
+```
+Later hub updates can be uploaded from the web UI (Settings -> `wifisense-hub-ota.bin`).
+
+## Place
+```
+ A: TX1 (0,0) ------------------- B: TX2 (W,0)
+        |  \                     /  |
+        |    \     crossing    /    |
+        |      \  diagonals  /      |
+ D: HUB (0,D) ------------------- C: RX (W,D)
+```
+Links: TX1->RX (diagonal), TX2->HUB (diagonal), TX1->HUB and TX2->RX (the two short sides). Put boards ~1 m high on a shelf/table,
+powered by USB, with line of sight across the room. Enter the real room size and node coordinates under Settings.
+
+## Use
+1. Power all boards. Join Wi-Fi **WiFiSense** (password `sense1234`, change it in Settings), open **http://192.168.4.1**.
+2. Wait until the Nodes list shows all online, **leave the room**, press **Calibrate** (20 s). Do this again if furniture moves.
+3. Walk in: the status turns red, the person marker/heat map follows you; the trail shows recent movement.
+
+Everything is on channel 1 (`WS_CHANNEL` in `common/protocol.h`); the hub AP is fixed to it so all boards stay aligned. The hub has no internet; three.js is embedded.
+
+## LED meaning
+* **ESP8266 TX**: fast flicker = error; 1 short flash/s = transmitting; solid = person detected; 4 Hz blink = calibrating.
+* **ESP32 RX**: slow 1 Hz blink = hears no TX; 1 flash/s = hears one TX; 2 flashes/s = hears both; solid / 4 Hz as above.
+* **S3 RGB**: blue blink boot; red flicker = radio error; green heartbeat = OK; solid red = person; yellow 4 Hz = calibrating; magenta N flashes = N nodes offline.
+  Brightness / pin (48 or 38) / off in Settings.
+
+## Honest limits
+* Expect roughly **1-1.5 m** accuracy at best (synthetic test: ~0.6 m mean error with ideal links), **one person**, a room up to ~5x5 m.
+  Presence / movement is far more reliable than exact position. Detection is motion-based: someone standing perfectly still fades out after several seconds.
+* CSI from the **ESP8266 frames is unverified**: CSI exists only for OFDM frames and the ESP8266 must send at an OFDM rate (the firmware requests 24 Mbps).
+  If a receiver cannot get CSI it automatically falls back to RSSI (shown as `RSSI` on the Links tab) - still works for presence, less precise.
+* Calibrate when the room is empty; thresholds (Sensitivity) and link width are tunable.
+* **Privacy**: this senses people through walls-ish. Use it only in your own space and with the knowledge and consent of everyone who is there.
+
+## Build
+`pio run` in this folder builds all four. `tools/build_web.sh` regenerates the gzip'd UI; `tools/test_locate.cpp` is a host test of the localiser.

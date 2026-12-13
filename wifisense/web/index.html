@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>WiFi Sense</title>
+<style>
+:root{--bg:#0b0f17;--card:rgba(20,26,38,.82);--line:rgba(255,255,255,.09);--tx:#e8edf6;--dim:#8d99ad;--ac:#3b9cff;--ok:#30d158;--bad:#ff453a;--warn:#ffd60a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+#gl{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.top{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;padding:10px 14px;pointer-events:none}
+.top>*{pointer-events:auto}
+.brand{font-weight:700;letter-spacing:.3px}
+.pill{padding:5px 12px;border-radius:99px;font-weight:600;font-size:12px;background:var(--card);border:1px solid var(--line);backdrop-filter:blur(12px)}
+.pill.ok{color:var(--ok)}.pill.bad{color:var(--bad);border-color:rgba(255,69,58,.5)}.pill.warn{color:var(--warn)}
+.sp{flex:1}
+.panel{position:fixed;right:12px;top:54px;bottom:12px;width:340px;max-width:calc(100% - 24px);display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:18px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);overflow:hidden;transition:transform .25s}
+.panel.hide{transform:translateX(120%)}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;background:none;border:0;color:var(--dim);padding:12px 0;font:600 13px inherit;cursor:pointer}
+.tabs button.on{color:var(--tx);box-shadow:inset 0 -2px var(--ac)}
+.body{flex:1;overflow:auto;padding:14px}
+.sec{display:none}.sec.on{display:block}
+h4{margin:16px 0 8px;font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:var(--dim)}h4:first-child{margin-top:0}
+.big{font-size:30px;font-weight:700;line-height:1.1}
+.row{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}.row span:first-child{color:var(--dim)}
+.bar{height:6px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:5px}
+.bar i{display:block;height:100%;width:0;border-radius:3px;background:var(--ok);transition:width .25s,background .25s}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad);margin-right:7px}.dot.on{background:var(--ok)}
+.btn{display:block;width:100%;margin:8px 0;padding:11px;border:0;border-radius:12px;background:var(--ac);color:#fff;font:600 14px inherit;cursor:pointer}
+.btn.g{background:rgba(255,255,255,.1)}.btn.r{background:#c0392b}
+label{display:block;margin:10px 0 4px;color:var(--dim);font-size:12px}
+input[type=number],input[type=text]{width:100%;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.3);color:var(--tx);font:14px inherit}
+input[type=range]{width:100%}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tg{display:flex;gap:8px;flex-wrap:wrap}
+.tg label{margin:0;display:flex;align-items:center;gap:6px;color:var(--tx);padding:6px 10px;border-radius:99px;background:rgba(255,255,255,.07)}
+.fab{position:fixed;right:14px;top:10px;pointer-events:auto}
+.small{font-size:12px;color:var(--dim);line-height:1.5}
+.lk{margin:10px 0}.lk .h{display:flex;justify-content:space-between}
+@media(max-width:700px){.panel{top:auto;height:52%;left:8px;right:8px;width:auto;max-width:none;bottom:8px}.panel.hide{transform:translateY(120%)}}
+</style></head><body>
+<canvas id="gl"></canvas>
+<div class="top"><div class="brand">&#128246; WiFi Sense</div><div id="st" class="pill">connecting&hellip;</div><div class="sp"></div>
+<button class="pill" id="tp" style="color:var(--tx);cursor:pointer">Top view</button><button class="pill" id="pt" style="color:var(--tx);cursor:pointer">Panel</button></div>
+<div class="panel" id="panel">
+ <div class="tabs"><button data-t="live" class="on">Live</button><button data-t="links">Links</button><button data-t="set">Settings</button></div>
+ <div class="body">
+  <div class="sec on" id="live">
+   <h4>Person</h4><div class="big" id="pos">&mdash;</div><div class="small" id="posd">no one detected</div>
+   <div class="bar"><i id="confbar"></i></div>
+   <h4>Nodes</h4><div id="nodes"></div>
+   <h4>Show</h4>
+   <div class="tg"><label><input type="checkbox" id="sHeat" checked>Heat map</label><label><input type="checkbox" id="sTrail" checked>Trail</label><label><input type="checkbox" id="sLinks" checked>Links</label></div>
+   <h4>System</h4>
+   <div class="row"><span>Baseline</span><span id="bl">&mdash;</span></div>
+   <div class="row"><span>Free heap / PSRAM</span><span id="mem">&mdash;</span></div>
+   <div class="row"><span>Firmware</span><span id="ver">&mdash;</span></div>
+  </div>
+  <div class="sec" id="links"><div id="lklist"></div><p class="small">Bars show how far each link is from its empty-room baseline (z-score). Source <b>CSI</b> = subcarrier amplitude, <b>RSSI</b> = signal strength fallback.</p></div>
+  <div class="sec" id="set">
+   <h4>Calibration</h4>
+   <p class="small">Leave the room (or stand still outside the area) and press Calibrate. It records 20 s of the empty room as the baseline.</p>
+   <button class="btn" id="cal">Calibrate empty room (20 s)</button>
+   <div class="bar" id="calbar" style="display:none"><i id="calfill" style="background:var(--warn)"></i></div>
+   <h4>Room (metres)</h4>
+   <div class="g2"><div><label>Width (X)</label><input type="number" step="0.1" id="W"></div><div><label>Depth (Y)</label><input type="number" step="0.1" id="D"></div></div>
+   <h4>Node positions (x, y in m)</h4><div id="npos"></div>
+   <h4>Tuning</h4>
+   <label>Sensitivity <b id="sensv"></b></label><input type="range" id="sens" min="0.3" max="3" step="0.1">
+   <label>Link width <b id="sigv"></b> m</label><input type="range" id="sigma" min="0.15" max="1.5" step="0.05">
+   <h4>LED</h4>
+   <label>Brightness (0 = off) <b id="ledv"></b>%</label><input type="range" id="led" min="0" max="100" step="5">
+   <label>RGB LED GPIO (48, or 38 on v1.1 boards)</label><input type="number" id="ledPin">
+   <h4>Hub Wi-Fi</h4>
+   <label>SSID</label><input type="text" id="ssid"><label>Password (8+ chars, empty = open)</label><input type="text" id="pass">
+   <button class="btn" id="save">Save settings</button>
+   <button class="btn g" id="rb">Reset baseline</button>
+   <h4>Firmware update (hub)</h4>
+   <input type="file" id="fw" accept=".bin"><button class="btn g" id="upl">Upload hub-ota.bin</button>
+   <button class="btn g" id="reboot">Reboot hub</button><button class="btn r" id="fac">Factory reset</button>
+   <p class="small">Use only in your own space and with the knowledge and consent of everyone who is there.</p>
+  </div>
+ </div>
+</div>
+<script src="/three.min.js"></script>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};
+var cfg=null,S=null,room={W:4,D:3},scene,cam,ren;
+var NODE_COL=[0xff9f0a,0xff9f0a,0x64d2ff,0xbf5af2],NODE_SHORT=['TX1','TX2','RX','HUB'];
+// ----- tabs / panel
+document.querySelectorAll('.tabs button').forEach(function(b){b.onclick=function(){
+ document.querySelectorAll('.tabs button').forEach(function(x){x.classList.toggle('on',x===b)});
+ document.querySelectorAll('.sec').forEach(function(s){s.classList.toggle('on',s.id===b.dataset.t)})}});
+$('pt').onclick=function(){$('panel').classList.toggle('hide')};
+// ----- three.js
+ren=new THREE.WebGLRenderer({canvas:$('gl'),antialias:true,alpha:false});ren.setPixelRatio(Math.min(devicePixelRatio,2));
+scene=new THREE.Scene();scene.background=new THREE.Color(0x0b0f17);scene.fog=new THREE.Fog(0x0b0f17,12,40);
+cam=new THREE.PerspectiveCamera(45,1,.05,100);
+var cs={th:-0.6,ph:1.0,r:7,tx:0,tz:0,topv:false,tth:0,tph:0,tr:0};
+scene.add(new THREE.AmbientLight(0xffffff,.65));var dl=new THREE.DirectionalLight(0xffffff,.8);dl.position.set(3,6,4);scene.add(dl);
+var world=new THREE.Group();scene.add(world);
+var roomG=null,nodeM=[],labelM=[],linkL=[],linkR=[],heatM=null,heatCv,heatTx,person,ring,trailL,trailPts=[],ppos=new THREE.Vector3(),pvis=0;
+function label(txt,col){var c=document.createElement('canvas');c.width=128;c.height=48;var x=c.getContext('2d');x.font='bold 30px sans-serif';x.fillStyle='#'+('000000'+col.toString(16)).slice(-6);x.textAlign='center';x.fillText(txt,64,34);
+ var t=new THREE.CanvasTexture(c);var s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false}));s.scale.set(.6,.225,1);return s}
+function clearG(g){while(g.children.length){var o=g.children.pop();if(o.geometry)o.geometry.dispose();}}
+function build(){
+ clearG(world);nodeM=[];linkL=[];linkR=[];
+ var W=room.W,D=room.D,H=2.4;
+ var fl=new THREE.Mesh(new THREE.PlaneGeometry(W,D),new THREE.MeshStandardMaterial({color:0x121a28,roughness:.9}));fl.rotation.x=-Math.PI/2;fl.position.set(W/2,0,D/2);world.add(fl);
+ var g=new THREE.GridHelper(Math.max(W,D),Math.round(Math.max(W,D)),0x2a3a55,0x1a2538);g.position.set(W/2,0.003,D/2);g.scale.set(W/Math.max(W,D),1,D/Math.max(W,D));world.add(g);
+ var box=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W,H,D)),new THREE.LineBasicMaterial({color:0x3b5a8a,transparent:true,opacity:.55}));box.position.set(W/2,H/2,D/2);world.add(box);
+ // heat
+ heatCv=document.createElement('canvas');heatTx=new THREE.CanvasTexture(heatCv);heatTx.magFilter=THREE.LinearFilter;heatTx.minFilter=THREE.LinearFilter;
+ var gw=(S&&S.gw)||40,gh=(S&&S.gh)||30;heatCv.width=gw;heatCv.height=gh;
+ heatM=new THREE.Mesh(new THREE.PlaneGeometry(W,D),new THREE.MeshBasicMaterial({map:heatTx,transparent:true,depthWrite:false}));heatM.rotation.x=-Math.PI/2;heatM.position.set(W/2,.012,D/2);world.add(heatM);
+ // nodes
+ for(var i=0;i<4;i++){var p=cfg?cfg.nodes[i]:{x:0,y:0};
+  var m=new THREE.Mesh(new THREE.CylinderGeometry(.09,.11,.22,24),new THREE.MeshStandardMaterial({color:NODE_COL[i],emissive:NODE_COL[i],emissiveIntensity:.35}));
+  m.position.set(p.x,.11,p.y);world.add(m);nodeM.push(m);
+  var l=label(NODE_SHORT[i],NODE_COL[i]);l.position.set(p.x,.5,p.y);world.add(l);}
+ // links
+ var LA=[0,1,0,1],LB=[2,3,3,2];
+ for(var k=0;k<4;k++){var a=cfg.nodes[LA[k]],b=cfg.nodes[LB[k]];
+  var gm=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a.x,.18,a.y),new THREE.Vector3(b.x,.18,b.y)]);
+  var ln=new THREE.Line(gm,new THREE.LineBasicMaterial({color:0x30d158,transparent:true,opacity:.9}));world.add(ln);linkL.push(ln);
+  var len=Math.hypot(b.x-a.x,b.y-a.y);
+  var rb=new THREE.Mesh(new THREE.PlaneGeometry(len,1),new THREE.MeshBasicMaterial({color:0x30d158,transparent:true,opacity:0,depthWrite:false}));
+  rb.rotation.x=-Math.PI/2;rb.scale.y=.1;
+  var rg=new THREE.Group();rg.rotation.y=-Math.atan2(b.y-a.y,b.x-a.x);rg.position.set((a.x+b.x)/2,.02+k*.001,(a.y+b.y)/2);rg.add(rb);world.add(rg);linkR.push(rb);}
+ // person
+ person=new THREE.Group();
+ var body=new THREE.Mesh(new THREE.CylinderGeometry(.17,.2,1.15,20),new THREE.MeshStandardMaterial({color:0xff453a,emissive:0xff453a,emissiveIntensity:.5,transparent:true,opacity:.9}));body.position.y=.65;person.add(body);
+ var head=new THREE.Mesh(new THREE.SphereGeometry(.14,20,16),new THREE.MeshStandardMaterial({color:0xff6b61,emissive:0xff453a,emissiveIntensity:.5}));head.position.y=1.38;person.add(head);
+ ring=new THREE.Mesh(new THREE.RingGeometry(.3,.36,40),new THREE.MeshBasicMaterial({color:0xff453a,transparent:true,opacity:.8,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.02;person.add(ring);
+ person.visible=false;world.add(person);
+ trailL=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xff9f0a,transparent:true,opacity:.8}));world.add(trailL);trailPts=[];
+ cs.tx=W/2;cs.tz=D/2;cs.r=Math.max(W,D)*1.5+2;
+}
+function camUpdate(){
+ var th=cs.th,ph=cs.ph,r=cs.r;
+ if(cs.topv){ph=.001;}
+ cam.position.set(cs.tx+r*Math.sin(ph)*Math.sin(th),r*Math.cos(ph),cs.tz+r*Math.sin(ph)*Math.cos(th));
+ cam.up.set(0,1,0);if(cs.topv){cam.up.set(0,0,-1);}
+ cam.lookAt(cs.tx,0,cs.tz);}
+$('tp').onclick=function(){cs.topv=!cs.topv;$('tp').textContent=cs.topv?'3D view':'Top view'};
+// input
+var cv=$('gl'),ptrs={},lastD=0;
+cv.addEventListener('pointerdown',function(e){cv.setPointerCapture(e.pointerId);ptrs[e.pointerId]={x:e.clientX,y:e.clientY};lastD=0});
+cv.addEventListener('pointerup',function(e){delete ptrs[e.pointerId]});cv.addEventListener('pointercancel',function(e){delete ptrs[e.pointerId]});
+cv.addEventListener('pointermove',function(e){var p=ptrs[e.pointerId];if(!p)return;var ids=Object.keys(ptrs);
+ if(ids.length==1){var dx=e.clientX-p.x,dy=e.clientY-p.y;if(!cs.topv){cs.th-=dx*.008;cs.ph=Math.max(.15,Math.min(1.5,cs.ph-dy*.006));}else{cs.th-=dx*.008}}
+ else if(ids.length==2){p.x=e.clientX;p.y=e.clientY;var a=ptrs[ids[0]],b=ptrs[ids[1]],d=Math.hypot(a.x-b.x,a.y-b.y);if(lastD)cs.r=Math.max(2,Math.min(40,cs.r*lastD/d));lastD=d;return}
+ p.x=e.clientX;p.y=e.clientY});
+cv.addEventListener('wheel',function(e){e.preventDefault();cs.r=Math.max(2,Math.min(40,cs.r*(1+e.deltaY*.001)))},{passive:false});
+function resize(){var w=innerWidth,h=innerHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+// ----- heat colour ramp
+function ramp(v){ // 0..1 -> r,g,b,a
+ var r,g,b;if(v<.33){var t=v/.33;r=20;g=80*t;b=200*t+30}else if(v<.66){var t=(v-.33)/.33;r=255*t;g=80+175*t;b=230-200*t}else{var t=(v-.66)/.34;r=255;g=255-190*t;b=30}
+ return [r,g,b,Math.min(1,v*1.4)*200]}
+function drawHeat(s){var gw=S.gw,gh=S.gh;if(heatCv.width!=gw||heatCv.height!=gh){heatCv.width=gw;heatCv.height=gh}
+ var x=heatCv.getContext('2d'),im=x.createImageData(gw,gh);
+ for(var i=0;i<gw*gh;i++){var v=s?parseInt(s[i],16)/15:0;var c=ramp(v*v);im.data[i*4]=c[0];im.data[i*4+1]=c[1];im.data[i*4+2]=c[2];im.data[i*4+3]=s?c[3]:0}
+ x.putImageData(im,0,0);heatTx.needsUpdate=true}
+function zcol(z){var t=Math.max(0,Math.min(1,z/6));var r=Math.round(48+(255-48)*Math.min(1,t*2)),g=Math.round(209-(209-69)*Math.max(0,t*2-1)),b=Math.round(88-(88-58)*t);return (r<<16)|(g<<8)|b}
+// ----- state polling
+var failed=0,lastSig='';
+function setSt(t,c){var e=$('st');e.textContent=t;e.className='pill '+c}
+function poll(){fetch('/api/state',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){failed=0;S=j;apply()}).catch(function(){if(++failed>2)setSt('offline','bad')}).then(function(){setTimeout(poll,200)})}
+function apply(){
+ if(S.calib)setSt('CALIBRATING '+S.prog+'%','warn');else if(S.present)setSt('PERSON DETECTED','bad');else setSt('ROOM EMPTY','ok');
+ $('pos').textContent=S.pos?('x '+S.x.toFixed(2)+'  y '+S.y.toFixed(2)+' m'):(S.present?'detected':'—');
+ $('posd').textContent=S.pos?('confidence '+Math.round(S.conf*100)+'%'):(S.present?'position unclear':'no one detected');
+ $('confbar').style.width=(S.pos?S.conf*100:0)+'%';
+ $('nodes').innerHTML=S.nodes.map(function(n){return '<div class="row"><span><i class="dot'+(n.on?' on':'')+'"></i>'+n.name+'</span><span>'+(n.on?'online':'offline')+'</span></div>'}).join('');
+ $('bl').textContent=S.baseline?'calibrated':'not calibrated (defaults)';
+ $('mem').textContent=Math.round(S.heap/1024)+' / '+Math.round(S.psram/1024)+' KB';$('ver').textContent=S.ver;
+ var html='';for(var i=0;i<S.links.length;i++){var l=S.links[i];html+='<div class="lk"><div class="h"><span>'+NODE_SHORT[l.a]+' &rarr; '+NODE_SHORT[l.b]+'</span><span>'+(l.on?('z '+l.z.toFixed(1)+' &middot; '+(l.csi?'CSI':'RSSI')+' &middot; '+l.rssi+' dBm &middot; '+l.pps+'/s'):'<span style="color:var(--bad)">no signal</span>')+'</span></div><div class="bar"><i style="width:'+Math.min(100,l.z/8*100)+'%;background:#'+('000000'+zcol(l.z).toString(16)).slice(-6)+'"></i></div></div>'}
+ $('lklist').innerHTML=html;
+ if(S.calib){$('calbar').style.display='block';$('calfill').style.width=S.prog+'%'}else $('calbar').style.display='none';
+ if(cfg&&heatM){drawHeat($('sHeat').checked?S.heat:null);
+  for(var k=0;k<4&&k<S.links.length;k++){var l=S.links[k],c=l.on?zcol(l.z):0x555555;linkL[k].material.color.setHex(c);linkL[k].material.opacity=l.on?.9:.25;
+   linkR[k].material.color.setHex(c);linkR[k].material.opacity=l.on?Math.min(.4,l.z/12):0;linkR[k].scale.y=.08+Math.min(1,l.z/8)*.3;linkL[k].visible=linkR[k].visible=$('sLinks').checked}
+  for(var n=0;n<4;n++)nodeM[n].material.emissiveIntensity=S.nodes[n].on?.5:.02;
+  if(S.pos){ppos.set(S.x,0,S.y);if(!person.visible){person.position.copy(ppos);trailPts=[]}person.visible=true;pvis=1;
+   var lp=trailPts[trailPts.length-1];if(!lp||lp.distanceTo(ppos)>.08){trailPts.push(ppos.clone());if(trailPts.length>60)trailPts.shift();}}
+  else{person.visible=false;if(!S.present)trailPts=[]}}
+}
+function loop(t){requestAnimationFrame(loop);
+ if(person&&person.visible){person.position.lerp(ppos,.15);ring.scale.setScalar(1+.12*Math.sin(t*.005));}
+ if(trailL){var show=$('sTrail').checked&&trailPts.length>1;trailL.visible=show;if(show){trailL.geometry.setFromPoints(trailPts.map(function(p){return new THREE.Vector3(p.x,.04,p.z)}))}}
+ camUpdate();ren.render(scene,cam)}
+// ----- settings
+function fillCfg(){$('W').value=cfg.W;$('D').value=cfg.D;$('sens').value=cfg.sens;$('sigma').value=cfg.sigma;$('led').value=cfg.led;$('ledPin').value=cfg.ledPin;$('ssid').value=cfg.ssid;$('pass').value=cfg.pass;
+ $('sensv').textContent=cfg.sens;$('sigv').textContent=cfg.sigma;$('ledv').textContent=cfg.led;
+ $('npos').innerHTML=cfg.nodes.map(function(n,i){return '<label>'+n.name+'</label><div class="g2"><input type="number" step="0.1" id="nx'+i+'" value="'+n.x+'"><input type="number" step="0.1" id="ny'+i+'" value="'+n.y+'"></div>'}).join('')}
+['sens','sigma','led'].forEach(function(id){$(id).oninput=function(){$({sens:'sensv',sigma:'sigv',led:'ledv'}[id]).textContent=$(id).value}});
+function post(u,b){return fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):''}).then(function(r){return r.json()})}
+$('save').onclick=function(){var nodes=[];for(var i=0;i<4;i++)nodes.push({x:parseFloat($('nx'+i).value),y:parseFloat($('ny'+i).value)});
+ post('/api/config',{W:parseFloat($('W').value),D:parseFloat($('D').value),sens:parseFloat($('sens').value),sigma:parseFloat($('sigma').value),led:parseInt($('led').value),ledPin:parseInt($('ledPin').value),ssid:$('ssid').value,pass:$('pass').value,nodes:nodes}).then(function(r){
+  alert(r.reboot?'Saved. The hub reboots now - reconnect to the new Wi-Fi.':'Saved.');if(!r.reboot)loadCfg()})};
+$('cal').onclick=function(){if(confirm('Make sure the room is EMPTY (and stay out) for 20 seconds. Start?'))post('/api/calibrate')};
+$('rb').onclick=function(){if(confirm('Reset baseline to defaults?'))post('/api/baseline/reset')};
+$('reboot').onclick=function(){post('/api/reboot')};
+$('fac').onclick=function(){if(confirm('Erase all settings and the baseline?'))post('/api/factory')};
+$('upl').onclick=function(){var f=$('fw').files[0];if(!f){alert('Choose hub-ota.bin first');return}var fd=new FormData();fd.append('fw',f);
+ fetch('/update',{method:'POST',body:fd}).then(function(r){return r.json()}).then(function(r){alert(r.ok?'Updated - hub is rebooting.':'Update failed')}).catch(function(){alert('Hub is rebooting...')})};
+function loadCfg(){return fetch('/api/config').then(function(r){return r.json()}).then(function(j){cfg=j;room.W=j.W;room.D=j.D;fillCfg();build()})}
+loadCfg().then(function(){poll();requestAnimationFrame(loop)});
+})();
+</script></body></html>
