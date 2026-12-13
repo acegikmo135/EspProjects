@@ -51,7 +51,7 @@ void appBar(const String& title, int actionIcon, bool active, bool line) {
   if (line) gfx::fill(0, CY + BAR_H - 1, SCR_W, 1, col::SEP);
   int cy = CY + BAR_H / 2;
   barBack = depth() > 1;
-  if (barBack) gfx::icon(IC_BACK, 18, cy, 20, col::ACCENT);
+  if (barBack) gfx::icon(IC_BACK, 18, cy, 32, col::ACCENT);
   gfx::text(SCR_W / 2, cy, gfx::fit(title, 150, F_MED), F_MED, col::TEXT, 1);
   if (actionIcon) gfx::icon(actionIcon, SCR_W - 24, cy, 22, active ? col::ACCENT : col::TEXT2);
 }
@@ -108,8 +108,8 @@ static void drawNav(bool wall, uint16_t fg, bool home) {
   if (!home) {
     if (navPressX == 0) gfx::disc(30, cy, 12, fg, 40);
     if (navPressX == 2) gfx::disc(210, cy, 12, fg, 40);
-    gfx::icon(IC_BACK, 30, cy, 15, wall ? fg : col::TEXT2);
-    gfx::icon(IC_RECENT, 210, cy, 15, wall ? fg : col::TEXT2);
+    gfx::icon(IC_BACK, 30, cy, 26, wall ? fg : col::TEXT2);
+    gfx::icon(IC_RECENT, 210, cy, 14, wall ? fg : col::TEXT2);
   }
   gfx::squircle(SCR_W / 2 - 46, y0 + NAV_H - 10, 92, 5, 2, fg, navPressX == 1 ? 255 : 190);
 }
@@ -306,7 +306,8 @@ void begin(Screen* home) {
 static void handleTouch(const TouchEvt& e) {
   if (locked_) {
     if (e.ph == TouchEvt::DOWN) lockStartY = e.y;
-    else if (e.ph == TouchEvt::UP && lockStartY - e.y > 70) unlock();
+    else if (e.ph == TouchEvt::MOVE && e.sy - e.y > 40) { unlock(); zone = Z_NONE; }          // swipe up anywhere (unlocks as soon as it is clearly an upward swipe)
+    else if (e.ph == TouchEvt::UP && (e.sy - e.y > 30 || lockStartY - e.y > 30)) { unlock(); zone = Z_NONE; }
     return;
   }
   if (busyOn) {
@@ -464,7 +465,7 @@ void ListScreen::draw() {
       int rx = LX + LW - 12;
       if (it.kind == Item::SWITCH) { sw(LX + LW - 12 - 46, cy - 14, it.on); }
       else {
-        if (it.kind == Item::NAV) { gfx::icon(IC_CHEV, rx - 5, cy, 13, col::TEXT2); rx -= 18; }
+        if (it.kind == Item::NAV) { gfx::icon(IC_CHEV, rx - 5, cy, 22, col::TEXT2); rx -= 18; }
         if (val.length()) gfx::text(rx, cy, val, F_SMALL, col::TEXT2, 2);
       }
       if (!last) gfx::fill(tx, y + h - 1, LX + LW - tx, 1, col::SEP);

@@ -40,6 +40,8 @@ String dateStr();
 
 // HTTP(S)
 bool httpGet(const String& url, String& body, int& code, size_t maxLen = 65536, uint32_t timeoutMs = 12000);
+// web page fetch for the browser: follows redirects, truncates at maxLen instead of failing, reports the content type
+bool httpPage(const String& url, String& body, int& code, String& ctype, size_t maxLen = 120000, uint32_t timeoutMs = 15000);
 // stream download. sink returns false to abort. progress(done,total) returns false to cancel.
 bool httpDownload(const String& url, const std::function<bool(const uint8_t*, size_t)>& sink,
                   const std::function<bool(size_t, size_t)>& progress, int& code, size_t& total, String* err = nullptr);

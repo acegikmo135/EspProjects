@@ -41,6 +41,13 @@ int main(int argc, char** argv) {
     if (sscanf(line, "tap %d %d", &x, &y) == 2) { uint32_t t0 = simNow; touch(TouchEvt::DOWN, x, y, x, y, t0, false); step(60); touch(TouchEvt::UP, x, y, x, y, t0, false); step(500); }
     else if (sscanf(line, "drag %d %d %d %d %d", &x, &y, &x1, &y1, &n) == 5) { drag(x, y, x1, y1, n); step(400); }
     else if (sscanf(line, "pan %d %d %d %d", &x, &y, &y1, &n) == 4) { uint32_t t0 = simNow; touch(TouchEvt::DOWN, x, y, x, y, t0, false); for (int i = 1; i <= n; i++) touch(TouchEvt::MOVE, x, y + (y1 - y) * i / n, x, y, t0, true); step(200); touch(TouchEvt::UP, x, y1, x, y, t0, true); step(600); }
+    else if (!strncmp(line, "poly ", 5)) {   // poly x y x y ... : finger path through the given points
+      int v[64], k = 0; char* q = line + 5; int off;
+      while (k < 64 && sscanf(q, "%d%n", &v[k], &off) == 1) { q += off; k++; }
+      uint32_t t0 = simNow; touch(TouchEvt::DOWN, v[0], v[1], v[0], v[1], t0, false);
+      for (int i = 2; i + 1 < k; i += 2) for (int st = 1; st <= 8; st++) touch(TouchEvt::MOVE, v[i - 2] + (v[i] - v[i - 2]) * st / 8, v[i - 1] + (v[i + 1] - v[i - 1]) * st / 8, v[0], v[1], t0, true);
+      if (!strncmp(line, "poly hold", 9)) { step(10); } else { touch(TouchEvt::UP, v[k - 2], v[k - 1], v[0], v[1], t0, true); step(300); }
+    }
     else if (sscanf(line, "hold %d %d %d", &x, &y, &n) == 3) { uint32_t t0 = simNow; touch(TouchEvt::DOWN, x, y, x, y, t0, false); step(n); touch(TouchEvt::UP, x, y, x, y, t0, false); step(300); }
     else if (sscanf(line, "wait %d", &n) == 1) step(n);
     else if (sscanf(line, "shot %63s", c) == 1) shot(argv[1], c);

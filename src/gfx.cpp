@@ -317,6 +317,24 @@ void squircleRing(int x, int y, int w, int h, int r, int t, uint16_t c, uint8_t 
     }
   }
 }
+void maskBlit(const uint8_t* m, int mw, int mh, int x, int y, int w, int h, uint16_t c, uint8_t alpha) {
+  if (w <= 0 || h <= 0) return;
+  float fx = (float)mw / w, fy = (float)mh / h;
+  for (int dy = 0; dy < h; dy++) {
+    int yy = y + dy; if (yy < cy0 || yy > cy1) continue;
+    float y0 = dy * fy, y1 = y0 + fy; int iy0 = (int)y0, iy1 = (int)ceilf(y1); if (iy1 > mh) iy1 = mh;
+    for (int dx = 0; dx < w; dx++) {
+      float x0 = dx * fx, x1 = x0 + fx; int ix0 = (int)x0, ix1 = (int)ceilf(x1); if (ix1 > mw) ix1 = mw;
+      float acc = 0, wsum = 0;
+      for (int j = iy0; j < iy1; j++) {
+        float wy = (j + 1 < y1 ? j + 1 : y1) - (j > y0 ? j : y0);
+        for (int i = ix0; i < ix1; i++) { float wx = (i + 1 < x1 ? i + 1 : x1) - (i > x0 ? i : x0); float ww = wx * wy; acc += m[j * mw + i] * ww; wsum += ww; }
+      }
+      int a = wsum > 0 ? (int)(acc / wsum + 0.5f) : 0; if (alpha != 255) a = a * alpha / 255;
+      if (a > 3) bpx(x + dx, yy, c, a > 255 ? 255 : a);
+    }
+  }
+}
 void shadow(int x, int y, int w, int h, int r, int spread, uint8_t strength) {
   for (int k = spread; k >= 1; k--) {
     uint8_t a = (uint8_t)(strength * (spread - k + 1) / (spread * spread) / 1); a = a > 40 ? 40 : a;

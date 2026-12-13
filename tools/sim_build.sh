@@ -5,7 +5,7 @@ R="$(cd "$(dirname "$0")/.." && pwd)"; O=/tmp/espsim; mkdir -p $O
 CORE=~/.platformio/packages/framework-arduinoespressif32/cores/esp32
 INC="-I$R/sim -I$R/src -I$R/include -I$R/lib/lua/src -I$CORE -I$R/.pio/libdeps/esp32s3_n16r8/ArduinoJson/src"
 CXXF="-std=gnu++11 -O1 -w -DLUA_32BITS=1 -DLUA_USE_POSIX -DARDUINOJSON_ENABLE_STD_STRING=0 -DARDUINOJSON_ENABLE_ARDUINO_STRING=1 -DARDUINOJSON_ENABLE_ARDUINO_STREAM=0 -DARDUINOJSON_ENABLE_ARDUINO_PRINT=0 $INC"
-SRC="appstore gfx gfx_icons font_data ui ui_dialogs apps_home apps_settings apps_files apps_store apps_util apps_games luaapp settings"
+SRC="apps_browser icon_data glide dict_data appstore gfx gfx_icons font_data ui ui_dialogs apps_home apps_settings apps_files apps_store apps_util apps_games luaapp settings"
 OBJS=""
 for f in $SRC; do
   if [ ! -f $O/$f.o ] || [ $R/src/$f.cpp -nt $O/$f.o ] || [ -n "$(find $R/src -name '*.h' -newer $O/$f.o | head -1)" ]; then g++ $CXXF -c $R/src/$f.cpp -o $O/$f.o & fi

@@ -3,10 +3,10 @@
 ## Flash (prebuilt, merged image)
 
 ```bash
-python -m esptool --chip esp32s3 --port COM6 --baud 921600 write_flash -z 0x0 release/esp-mobile-v2.0.2-merged.bin
+python -m esptool --chip esp32s3 --port COM6 --baud 921600 write_flash -z 0x0 release/esp-mobile-v2.1.0-merged.bin
 ```
 
-`release/esp-mobile-v2.0.2-merged.bin` contains bootloader + partition table + app (16 MB layout, two 6.25 MB OTA slots).
+`release/esp-mobile-v2.1.0-merged.bin` contains bootloader + partition table + app (16 MB layout, two 6.25 MB OTA slots).
 `release/firmware-ota.bin` is the app-only image for OTA updates. OTA from GitHub: Settings -> Update checks `store/firmware.json` next to the store index URL.
 
 > Status: compiled and logic-tested on a host (partition finder, Lua apps/sandbox), **not yet run on real hardware**.
@@ -43,6 +43,12 @@ iOS-inspired UI: continuous-corner "squircle" shapes everywhere, Inter fonts (SI
 (Settings -> Appearance), four calm gradient wallpapers, home screen with glass widget + dock, control-centre style pull-down shade, big-clock lock screen,
 action sheets, alerts, iOS keyboard, parallax slide transitions.
 `tools/sim_build.sh` builds a host-side simulator (real UI sources, stubbed hardware) that renders screenshots from a script - see `sim/sim_main.cpp` and `tools/sim_view.py`.
+
+## v2.1 additions
+- **Glide typing**: on the on-screen keyboard, drag a finger across letters; the best word is inserted and 3 suggestions appear above the keys (tap to swap). 7000-word dictionary (`tools/gen_dict.py`, matcher tested by `tools/test_glide.cpp`).
+- **Browser** (dock): text-only HTML browser with links, headings, lists, history (back button), address/search entry (DuckDuckGo). No JavaScript, CSS or images.
+- **Icons**: Material Symbols (Apache-2.0) downloaded at build time by `tools/gen_icons.py` and baked in as masks.
+- Wi-Fi scan retries + cached results; swipe-up unlock is more forgiving.
 
 ## Using it
 - Home: swipe left/right for pages. Bottom nav: back / home / recents. Pull down from the top for quick tiles and notifications.

@@ -34,6 +34,7 @@ ui::Screen* make2048();
 ui::Screen* makePhone();
 ui::Screen* makeTextViewer(const String& title, const String& text);
 ui::Screen* makeUpdate();
+ui::Screen* makeBrowser(const String& url = "");
 ui::Screen* makeLua(const String& dir);   // installed Lua app
 void updatePoll();                        // one-time online firmware check, call from loop()
 void clockPoll();                         // timer check, call from loop()

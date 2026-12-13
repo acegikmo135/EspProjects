@@ -77,6 +77,7 @@ void disc(int cx, int cy, float r, uint16_t c, uint8_t a = 255);
 void ring(int cx, int cy, float ro, float ri, uint16_t c, uint8_t a = 255);
 void arc(int cx, int cy, float ro, float ri, float deg0, float deg1, uint16_t c, uint8_t a = 255);   // degrees, 0 = east, clockwise
 void line(float x0, float y0, float x1, float y1, float w, uint16_t c, uint8_t a = 255);              // round caps
+void maskBlit(const uint8_t* m, int mw, int mh, int x, int y, int w, int h, uint16_t c, uint8_t a = 255);   // area-resampled alpha mask
 void tri(float x0, float y0, float x1, float y1, float x2, float y2, uint16_t c, uint8_t a = 255);
 // legacy names (bg argument is ignored: everything blends with what is already on screen)
 inline void rrect(int x, int y, int w, int h, int r, uint16_t c, uint16_t = 0) { squircle(x, y, w, h, r, c); }

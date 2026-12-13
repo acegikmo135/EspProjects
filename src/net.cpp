@@ -19,7 +19,7 @@ std::function<void()> idleHook;
 std::function<void(const String&)> toastCb;
 std::function<void(const String&)> uploadedCb;
 
-static bool wantWifi = true, wasConn = false, connecting_ = false, scanning = false;
+static bool wantWifi = true, wasConn = false, connecting_ = false;
 static uint32_t connT0 = 0, lastTry = 0, lastNtp = 0, lastGeo = 0;
 static String lastErr, pendSsid, pendPass; static bool pendSave = false;
 static uint8_t tryIdx = 0;
@@ -50,9 +50,10 @@ String ssid() { return connected() ? WiFi.SSID() : String(""); }
 int rssi() { return connected() ? WiFi.RSSI() : -100; }
 String lastError() { return lastErr; }
 
-void scanStart() { if (!wantWifi) return; WiFi.scanDelete(); WiFi.scanNetworks(true, false, false, 300); scanning = true; }
-int scanStatus() { int r = WiFi.scanComplete(); if (r == WIFI_SCAN_RUNNING) return -2; if (r < 0) return -1; return r; }
-std::vector<AP> scanResults() {
+// Wi-Fi scanning: asynchronous with retries (a scan fails while the radio is busy connecting) and a cached result list
+static std::vector<AP> scanCache;
+static bool scanReq = false, scanIssued = false, autoScan = false; static uint32_t scanT = 0; static uint8_t scanTries = 0;
+static void scanCollect() {
   std::vector<AP> v; int n = WiFi.scanComplete();
   for (int i = 0; i < n; i++) {
     String s = WiFi.SSID(i); if (!s.length()) continue;
@@ -60,7 +61,35 @@ std::vector<AP> scanResults() {
     if (!dup) v.push_back({s, WiFi.RSSI(i), WiFi.encryptionType(i) == WIFI_AUTH_OPEN});
   }
   std::sort(v.begin(), v.end(), [](const AP& a, const AP& b) { return a.rssi > b.rssi; });
-  return v;
+  scanCache = v; WiFi.scanDelete();
+}
+void scanStart() {
+  if (!wantWifi) return;
+  if (WiFi.getMode() != WIFI_STA && WiFi.getMode() != WIFI_AP_STA) WiFi.mode(WIFI_STA);
+  scanReq = true; scanIssued = false; scanTries = 0; scanT = 0;
+}
+int scanStatus() { if (scanReq) return -2; return scanCache.empty() ? -1 : (int)scanCache.size(); }
+std::vector<AP> scanResults() { return scanCache; }
+static void scanPump(uint32_t now) {
+  if (!scanReq) return;
+  if (!scanIssued) {
+    if (scanTries && now - scanT < 900) return;
+    WiFi.scanDelete();
+    int r = WiFi.scanNetworks(true, true, false, 360);
+    scanT = now; scanIssued = (r == WIFI_SCAN_RUNNING || r >= 0);
+    if (!scanIssued && ++scanTries >= 6) { scanReq = false; autoScan = false; }
+    return;
+  }
+  int r = WiFi.scanComplete();
+  if (r == WIFI_SCAN_RUNNING) { if (now - scanT > 12000) { scanIssued = false; if (++scanTries >= 4) { scanReq = false; autoScan = false; } } return; }
+  if (r >= 0) {
+    scanCollect();
+    if (scanCache.empty() && scanTries < 2) { scanTries++; scanIssued = false; scanT = now; return; }     // empty result: try once more
+    scanReq = false;
+    if (autoScan) { autoScan = false; if (!connected() && !connecting_) for (auto& ap : scanCache) { const SavedNet* sn = cfg.findNet(ap.ssid); if (sn) { connect(sn->ssid, sn->pass, false); break; } } }
+    return;
+  }
+  scanIssued = false; scanT = now; if (++scanTries >= 6) { scanReq = false; autoScan = false; }          // failed: retry shortly
 }
 void connect(const String& s, const String& p, bool save) {
   if (!wantWifi) setWifi(true);
@@ -103,18 +132,8 @@ void loop() {
   if (connecting_ && !c && now - connT0 > 15000) { connecting_ = false; lastErr = "Connection failed"; WiFi.disconnect(false, false); if (toastCb) toastCb("Wi-Fi: could not connect"); }
 
   // auto-connect to the strongest saved network
-  if (wantWifi && !c && !connecting_ && !cfg.nets.empty() && now - lastTry > 20000) {
-    lastTry = now;
-    if (!scanning) scanStart();
-  }
-  if (scanning && !c && !connecting_) {
-    int st = scanStatus();
-    if (st >= 0) {
-      scanning = false;
-      for (auto& ap : scanResults()) { const SavedNet* sn = cfg.findNet(ap.ssid); if (sn) { connect(sn->ssid, sn->pass, false); break; } }
-      WiFi.scanDelete();
-    } else if (st == -1) scanning = false;
-  } else if (c) scanning = false;
+  if (wantWifi && !c && !connecting_ && !cfg.nets.empty() && now - lastTry > 20000) { lastTry = now; autoScan = true; scanStart(); }
+  scanPump(now);
 
   if (c) {
     if (cfg.tzAuto && !geoDone && now - lastGeo > 30000) { lastGeo = now; if (timeValid() || now > 8000) geoLocate(); }
@@ -189,6 +208,37 @@ bool httpGet(const String& url, String& body, int& code, size_t maxLen, uint32_t
         ok = body.length() > 0;
       }
     } else lastErr = code < 0 ? c->http.errorToString(code) : "HTTP " + String(code);
+    c->http.end();
+  } else lastErr = "Bad URL";
+  delete c;
+  return ok;
+}
+
+bool httpPage(const String& url, String& body, int& code, String& ctype, size_t maxLen, uint32_t to) {
+  body = ""; code = -1; ctype = "";
+  if (!connected()) { lastErr = "Not connected to Wi-Fi"; return false; }
+  if (url.startsWith("https://") && !waitTimeForTls()) { lastErr = "Clock not set (TLS)"; return false; }
+  Conn* c = new Conn(); bool ok = false;
+  if (c->begin(url, to)) {
+    c->http.setUserAgent("Mozilla/5.0 (compatible; ESP-Mobile/2.0)");
+    c->http.addHeader("Accept", "text/html,text/plain;q=0.9,*/*;q=0.5");
+    c->http.addHeader("Accept-Language", "en");
+    const char* keys[] = {"Content-Type"}; c->http.collectHeaders(keys, 1);
+    code = c->http.GET();
+    if (code > 0) {
+      ctype = c->http.header("Content-Type");
+      WiFiClient* s = c->http.getStreamPtr(); int len = c->http.getSize(); uint32_t t0 = millis();
+      body.reserve(len > 0 ? min((size_t)len, maxLen) : 8192);
+      uint8_t buf[512];
+      while ((c->http.connected() || s->available()) && body.length() < maxLen && millis() - t0 < to) {
+        int n = s->available();
+        if (n > 0) { n = s->readBytes(buf, min(n, (int)sizeof buf)); body.concat((const char*)buf, n); t0 = millis(); }
+        else { delay(2); idle(); }
+        if (len > 0 && (int)body.length() >= len) break;
+      }
+      ok = body.length() > 0 || code == 204;
+      if (code >= 400) { lastErr = "HTTP " + String(code); }
+    } else lastErr = c->http.errorToString(code);
     c->http.end();
   } else lastErr = "Bad URL";
   delete c;

@@ -56,6 +56,7 @@ static ui::Screen* makeWifi() {
     }
     int sc = net::scanStatus();
     s.items.push_back(header(sc == -2 ? "Scanning..." : "Available networks"));
+    if (net::scanResults().empty() && sc != -2) { Item e = row("No networks found", "Tap the refresh button to scan again"); s.items.push_back(e); }
     for (auto& ap : net::scanResults()) {
       if (net::connected() && ap.ssid == net::ssid()) continue;
       bool saved = cfg.findNet(ap.ssid) != nullptr;

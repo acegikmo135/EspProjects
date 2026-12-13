@@ -29,6 +29,7 @@ void init() {
   add("calc", "Calculator", IC_CALC, RGB(255, 149, 0), [] { return makeCalc(); });
   add("snake", "Snake", IC_SNAKE, RGB(52, 199, 89), [] { return makeSnake(); });
   add("2048", "2048", IC_2048, RGB(255, 99, 71), [] { return make2048(); });
+  add("browser", "Browser", IC_COMPASS, RGB(10, 132, 255), [] { return makeBrowser(); });
   add("update", "Updates", IC_UPDATE, RGB(175, 82, 222), [] { return makeUpdate(); });
   rescan();
 }
@@ -72,7 +73,7 @@ class Home : public ui::Screen {
   bool wallpaper() const override { return true; }
   void build() {
     grid.clear(); dock.clear();
-    static const char* favs[4] = {"settings", "files", "store", "weather"};
+    static const char* favs[4] = {"settings", "browser", "files", "store"};
     for (int f = 0; f < 4; f++) for (size_t i = 0; i < registry.size(); i++) if (registry[i].id == favs[f]) dock.push_back(i);
     for (size_t i = 0; i < registry.size(); i++) if (std::find(dock.begin(), dock.end(), (int)i) == dock.end()) grid.push_back(i);
   }

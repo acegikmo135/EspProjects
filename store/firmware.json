@@ -1,8 +1,8 @@
 {
- "version": "2.0.2",
- "num": 20002,
+ "version": "2.1.0",
+ "num": 20100,
  "url": "../release/firmware-ota.bin",
- "sha256": "843982cc5f4180f2b2642a986c4b187bb24002bff882041acdf2bc28ced36194",
- "size": 1840016,
- "notes": "Much rounder iOS-style squircles"
+ "sha256": "453c7521ef91f2a356138b4adb74764fa809b1b061d462189451b4d33f95fd85",
+ "size": 2034256,
+ "notes": "Glide typing, text browser, Material icons, Wi-Fi scan retries, lock swipe fix"
 }

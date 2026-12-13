@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "glide.h"
 
 namespace ui {
 
@@ -91,8 +92,27 @@ class KeyboardScreen : public Screen {
   String title, text; bool pw, multi, reveal = false; std::function<void(const String&)> done;
   int layer = 0; bool capsLock = false; uint32_t lastShift = 0; int pressed = -1; uint32_t pressT = 0, repT = 0;
   std::vector<Key> keys;
+  // glide typing
+  std::vector<glide::Pt> gpath; bool gliding = false; float glen = 0; char sug[3][16]; int nSug = 0; int lastWord = -1;
+  glide::Layout layout() {
+    static const char* R[3] = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
+    glide::Layout L; L.keyW = 24;
+    for (int r = 0; r < 3; r++) { int n = strlen(R[r]); int ox = r == 1 ? 12 : r == 2 ? 36 : 0; for (int i = 0; i < n; i++) { int c = R[r][i] - 'a'; L.kx[c] = ox + i * 24 + 12; L.ky[c] = KB_TOP + r * 40 + 20; } }
+    return L;
+  }
+  void glideDone() {
+    gliding = false;
+    if (gpath.size() < 3) return;
+    nSug = glide::decode(gpath.data(), gpath.size(), layout(), sug, 3);
+    if (nSug > 0) {
+      if (layer == 1) { for (int i = 0; i < nSug; i++) sug[i][0] = toupper(sug[i][0]); }
+      lastWord = text.length(); text += sug[0]; text += ' ';
+      if (layer == 1 && !capsLock) { layer = 0; build(); }
+    }
+  }
   enum { K_SHIFT = 1, K_BS, K_SYM, K_ENTER, K_SPACE, K_ABC, K_SYM2 };
   static constexpr int KB_TOP = CY + CH - 4 * 40 - 4;
+  static constexpr int SUG_Y = KB_TOP - 26;
 
   void build() {
     keys.clear();
@@ -116,6 +136,7 @@ class KeyboardScreen : public Screen {
   int keyAt(int x, int y) { for (size_t i = 0; i < keys.size(); i++) if (hit(x, y, keys[i].x, keys[i].y, keys[i].w, keys[i].h)) return i; return -1; }
   void finish() { auto f = done; String t = text; pop(); if (f) f(t); }
   void press(const Key& k) {
+    nSug = 0;
     switch (k.code) {
       case K_SHIFT: { uint32_t n = millis(); if (layer == 1 && n - lastShift < 400) capsLock = true; else { capsLock = false; layer = layer == 1 ? 0 : 1; } lastShift = n; if (layer == 0) capsLock = false; build(); break; }
       case K_BS: if (text.length()) text.remove(text.length() - 1); break;
@@ -149,6 +170,13 @@ class KeyboardScreen : public Screen {
       gfx::text(20, CY + 48, (cut ? ".." : "") + s + cur, F_MED, col::TEXT, 0);
       if (pw) gfx::text(SCR_W - 20, CY + 48, reveal ? "hide" : "show", F_TINY, col::ACCENT, 2);
     }
+    if (nSug > 0) {
+      int w = 70;
+      for (int i = 0; i < nSug; i++) {
+        int x = 12 + i * 74; gfx::squircle(x, SUG_Y, w, 22, 9, i == 0 ? col::ACCENT : col::SURFACE);
+        gfx::text(x + w / 2, SUG_Y + 11, gfx::fit(sug[i], w - 8, F_SMALL), F_SMALL, i == 0 ? col::WHITE : col::TEXT, 1);
+      }
+    }
     gfx::fill(0, KB_TOP - 4, SCR_W, SCR_H - KB_TOP + 4, dk ? RGB(34, 34, 36) : RGB(209, 212, 218));
     for (size_t i = 0; i < keys.size(); i++) {
       const Key& k = keys[i]; bool special = k.code > 0 && k.code < 8 && k.code != K_SPACE;
@@ -162,20 +190,36 @@ class KeyboardScreen : public Screen {
       if (!dk && !special) gfx::squircle(k.x + 2, k.y + 4, k.w - 4, k.h - 6, 7, RGB(140, 144, 150));
       gfx::squircle(k.x + 2, k.y + 3, k.w - 4, k.h - 6, 7, c);
       int cx = k.x + k.w / 2, cy = k.y + k.h / 2;
-      if (k.code == K_BS) { gfx::icon(IC_BACK, cx, cy, 16, fg, c); continue; }
+      if (k.code == K_BS) { gfx::icon(IC_BACKSPACE, cx, cy, 20, fg, c); continue; }
       if (k.code == K_SHIFT) { gfx::icon(IC_CHEV_UP, cx, cy, 16, fg, c); continue; }
       FontId f = (k.label.length() > 1) ? F_SMALL : F_MED;
       if (k.code == K_ENTER) f = F_SEMI;
       gfx::text(cx, cy + (k.label == "," || k.label == "." ? -3 : 0), k.label, f, fg, 1);
     }
+    if (gliding && gpath.size() > 1) for (size_t i = 1; i < gpath.size(); i++) gfx::line(gpath[i - 1].x, gpath[i - 1].y, gpath[i].x, gpath[i].y, 3, col::ACCENT);
   }
   void onTouch(const TouchEvt& e) override {
     if (e.ph == TouchEvt::DOWN) {
-      pressed = keyAt(e.x, e.y); pressT = repT = millis();
+      if (nSug > 0 && e.y >= SUG_Y && e.y < SUG_Y + 22) {            // suggestion strip: replace the glided word
+        int i = (e.x - 12) / 74;
+        if (i >= 0 && i < nSug && lastWord >= 0 && lastWord <= (int)text.length()) { text.remove(lastWord); text += sug[i]; text += ' '; }
+        pressed = -1; gpath.clear(); return;
+      }
+      pressed = keyAt(e.x, e.y); pressT = repT = millis(); gliding = false; glen = 0; gpath.clear();
+      if (pressed >= 0 && layer < 2 && keys[pressed].code >= 'a' && keys[pressed].code <= 'z') gpath.push_back({(float)e.x, (float)e.y});
+      else if (pressed >= 0 && layer < 2 && keys[pressed].code >= 'A' && keys[pressed].code <= 'Z') gpath.push_back({(float)e.x, (float)e.y});
       if (pressed < 0 && pw && hit(e.x, e.y, 150, CY + 30, 82, 32)) reveal = !reveal;
     } else if (e.ph == TouchEvt::MOVE) {
+      if (!gpath.empty()) {
+        glide::Pt q = {(float)e.x, (float)e.y}; glide::Pt l = gpath.back();
+        glen += sqrtf((q.x - l.x) * (q.x - l.x) + (q.y - l.y) * (q.y - l.y)); gpath.push_back(q);
+        if (!gliding && glen > 26 && keyAt(e.x, e.y) != pressed) { gliding = true; pressed = -1; }
+        if (gliding) { invalidate(); return; }
+      }
       if (keyAt(e.x, e.y) != pressed) pressed = -1;
     } else if (e.ph == TouchEvt::UP) {
+      if (gliding) { glideDone(); gpath.clear(); pressed = -1; invalidate(); return; }
+      gpath.clear();
       int p = pressed; pressed = -1;
       if (hit(e.x, e.y, SCR_W - 70, CY, 70, 30) && e.isTap()) { finish(); return; }
       if (p >= 0 && p == keyAt(e.x, e.y) && keys[p].code != K_BS) press(keys[p]);

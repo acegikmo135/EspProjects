@@ -68,6 +68,11 @@ bool timeValid() { return true; } void applyTz() {}
 String clockStr(bool sec) { time_t t = sim_time(nullptr); struct tm lt; gmtime_r(&t, &lt); char b[16]; snprintf(b, 16, sec ? "%02d:%02d:%02d" : "%02d:%02d", lt.tm_hour, lt.tm_min, lt.tm_sec); return b; }
 String dateStr() { time_t t = sim_time(nullptr); struct tm lt; gmtime_r(&t, &lt); char b[32]; strftime(b, 32, "%A, %B %d", &lt); return b; }
 bool httpGet(const String&, String&, int& code, size_t, uint32_t) { code = 404; return false; }
+bool httpPage(const String& u, String& b, int& code, String& ct, size_t, uint32_t) {
+  std::string f = "/tmp/espsim/pages/"; for (size_t i = 0; i < u.length(); i++) f += isalnum((unsigned char)u[i]) ? u[i] : '_';
+  FILE* fp = fopen(f.c_str(), "rb"); if (!fp) { fp = fopen("/tmp/espsim/pages/default.html", "rb"); } if (!fp) { code = 404; return false; }
+  char buf[4096]; size_t n; b = ""; while ((n = fread(buf, 1, sizeof buf - 1, fp)) > 0) { buf[n] = 0; b += buf; } fclose(fp); code = 200; ct = "text/html"; return true;
+}
 bool httpDownload(const String&, const std::function<bool(const uint8_t*, size_t)>&, const std::function<bool(size_t, size_t)>&, int& code, size_t& total, String*) { code = 404; total = 0; return false; }
 String resolveUrl(const String& b, const String& r) { return r; }
 bool geoLocate() { return true; }

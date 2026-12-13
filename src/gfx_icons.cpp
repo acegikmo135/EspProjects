@@ -4,8 +4,16 @@
 #include "icons.h"
 #include <math.h>
 
+extern const uint8_t iconMasks[][48 * 48];
+extern const int iconMaskCount;
+
 namespace gfx {
 void icon(int id, int cx, int cy, int s, uint16_t fg, uint16_t bg) {
+  if (id >= 1 && id <= iconMaskCount) {                         // downloaded Material Symbols glyph (baked by tools/gen_icons.py)
+    int box = (int)(s * 0.95f + 0.5f); if (box < 6) box = 6;
+    maskBlit(iconMasks[id - 1], 48, 48, cx - box / 2, cy - box / 2, box, box, fg);
+    return;
+  }
   float u = s / 24.0f;
   float w = max(1.3f, 2.0f * u);                 // stroke width
   auto X = [&](float v) { return cx + v * u; };
