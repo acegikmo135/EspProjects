@@ -1,8 +1,8 @@
 {
- "version": "2.0.0",
- "num": 20000,
+ "version": "2.0.1",
+ "num": 20001,
  "url": "../release/firmware-ota.bin",
- "sha256": "8daeb76557b5504cfd18228400244c00dc6038600ea57fe914b13191add58946",
- "size": 1839920,
- "notes": "iOS-style redesign: squircles, Inter fonts, dark/light themes, wallpapers, control centre"
+ "sha256": "f49c3e93aec3b243361916868899e6158f337f9e08f09a1e6a8053761858efdf",
+ "size": 1839984,
+ "notes": "Rounder squircles, calmer wallpapers and iOS system colours"
 }

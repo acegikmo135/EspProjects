@@ -3,10 +3,10 @@
 ## Flash (prebuilt, merged image)
 
 ```bash
-python -m esptool --chip esp32s3 --port COM6 --baud 921600 write_flash -z 0x0 release/esp-mobile-v2.0.0-merged.bin
+python -m esptool --chip esp32s3 --port COM6 --baud 921600 write_flash -z 0x0 release/esp-mobile-v2.0.1-merged.bin
 ```
 
-`release/esp-mobile-v2.0.0-merged.bin` contains bootloader + partition table + app (16 MB layout, two 6.25 MB OTA slots).
+`release/esp-mobile-v2.0.1-merged.bin` contains bootloader + partition table + app (16 MB layout, two 6.25 MB OTA slots).
 `release/firmware-ota.bin` is the app-only image for OTA updates. OTA from GitHub: Settings -> Update checks `store/firmware.json` next to the store index URL.
 
 > Status: compiled and logic-tested on a host (partition finder, Lua apps/sandbox), **not yet run on real hardware**.
@@ -40,7 +40,7 @@ Folders on the card: `/apps/<id>/` installed apps, `/install/` drop `.app` files
 
 ## Look & feel (v2.0)
 iOS-inspired UI: continuous-corner "squircle" shapes everywhere, Inter fonts (SIL OFL 1.1, rasterised by `tools/gen_font.py`), dark and light themes
-(Settings -> Appearance), four gradient wallpapers, home screen with glass widget + dock, control-centre style pull-down shade, big-clock lock screen,
+(Settings -> Appearance), four calm gradient wallpapers, home screen with glass widget + dock, control-centre style pull-down shade, big-clock lock screen,
 action sheets, alerts, iOS keyboard, parallax slide transitions.
 `tools/sim_build.sh` builds a host-side simulator (real UI sources, stubbed hardware) that renders screenshots from a script - see `sim/sim_main.cpp` and `tools/sim_view.py`.
 

@@ -19,17 +19,17 @@ void init() {
   auto add = [](const char* id, const char* name, int icon, uint16_t c, std::function<ui::Screen*()> mk) {
     AppEntry e; e.id = id; e.name = name; e.icon = icon; e.color = c; e.make = mk; registry.push_back(e);
   };
-  add("settings", "Settings", IC_SETTINGS, RGB(96, 125, 139), [] { return makeSettings(); });
-  add("files", "Files", IC_FOLDER, RGB(255, 152, 0), [] { return makeFiles(); });
-  add("store", "App Store", IC_STORE, RGB(30, 136, 229), [] { return makeStore(); });
-  add("clock", "Clock", IC_CLOCK, RGB(0, 150, 136), [] { return makeClock(); });
-  add("weather", "Weather", IC_WEATHER, RGB(3, 169, 244), [] { return makeWeather(); });
-  add("phone", "Phone Link", IC_BT, RGB(63, 81, 181), [] { return makePhone(); });
-  add("notes", "Notes", IC_NOTES, RGB(251, 192, 45), [] { return makeNotes(); });
-  add("calc", "Calculator", IC_CALC, RGB(244, 81, 30), [] { return makeCalc(); });
-  add("snake", "Snake", IC_SNAKE, RGB(67, 160, 71), [] { return makeSnake(); });
-  add("2048", "2048", IC_2048, RGB(237, 160, 40), [] { return make2048(); });
-  add("update", "Updates", IC_UPDATE, RGB(142, 36, 170), [] { return makeUpdate(); });
+  add("settings", "Settings", IC_SETTINGS, RGB(142, 142, 147), [] { return makeSettings(); });
+  add("files", "Files", IC_FOLDER, RGB(255, 159, 10), [] { return makeFiles(); });
+  add("store", "App Store", IC_STORE, RGB(10, 132, 255), [] { return makeStore(); });
+  add("clock", "Clock", IC_CLOCK, RGB(72, 72, 80), [] { return makeClock(); });
+  add("weather", "Weather", IC_WEATHER, RGB(50, 173, 230), [] { return makeWeather(); });
+  add("phone", "Phone Link", IC_BT, RGB(48, 209, 88), [] { return makePhone(); });
+  add("notes", "Notes", IC_NOTES, RGB(255, 204, 0), [] { return makeNotes(); });
+  add("calc", "Calculator", IC_CALC, RGB(255, 149, 0), [] { return makeCalc(); });
+  add("snake", "Snake", IC_SNAKE, RGB(52, 199, 89), [] { return makeSnake(); });
+  add("2048", "2048", IC_2048, RGB(255, 99, 71), [] { return make2048(); });
+  add("update", "Updates", IC_UPDATE, RGB(175, 82, 222), [] { return makeUpdate(); });
   rescan();
 }
 

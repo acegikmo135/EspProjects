@@ -146,10 +146,10 @@ void gradV(int x, int y, int w, int h, uint16_t top, uint16_t bot) {
 // ------------------------------------------------------------------ wallpapers
 struct Wall { const char* name; uint16_t dark[3]; uint16_t light[3]; };
 static const Wall walls[WALLPAPERS] = {
-  {"Aurora",   {RGB(8, 12, 40), RGB(38, 30, 92), RGB(112, 52, 128)},    {RGB(140, 190, 255), RGB(176, 160, 245), RGB(250, 170, 200)}},
-  {"Sunset",   {RGB(20, 10, 40), RGB(120, 36, 84), RGB(240, 120, 70)},  {RGB(255, 200, 140), RGB(255, 150, 130), RGB(190, 120, 230)}},
-  {"Ocean",    {RGB(2, 18, 40), RGB(6, 70, 110), RGB(20, 150, 170)},    {RGB(150, 225, 240), RGB(90, 180, 230), RGB(60, 120, 220)}},
-  {"Graphite", {RGB(10, 10, 12), RGB(30, 30, 34), RGB(58, 58, 64)},     {RGB(235, 235, 240), RGB(205, 205, 212), RGB(170, 170, 180)}},
+  {"Midnight", {RGB(3, 6, 16), RGB(10, 20, 44), RGB(26, 48, 88)},    {RGB(222, 233, 250), RGB(200, 216, 245), RGB(176, 200, 240)}},
+  {"Dusk",     {RGB(14, 8, 24), RGB(52, 24, 62), RGB(124, 58, 78)},   {RGB(250, 226, 214), RGB(244, 196, 200), RGB(206, 180, 232)}},
+  {"Lagoon",   {RGB(2, 14, 26), RGB(6, 48, 70), RGB(16, 104, 120)},   {RGB(206, 240, 244), RGB(160, 216, 234), RGB(130, 186, 232)}},
+  {"Graphite", {RGB(8, 8, 10), RGB(24, 24, 28), RGB(48, 48, 54)},     {RGB(238, 238, 243), RGB(214, 214, 221), RGB(186, 186, 196)}},
 };
 const char* wallpaperName(int i) { return walls[i % WALLPAPERS].name; }
 void drawWallpaper(int y, int h) {
@@ -263,7 +263,7 @@ static const uint8_t* corner(int r) {
     for (int sj = 0; sj < 4; sj++) for (int si = 0; si < 4; si++) {
       float dx = (r - (i + (si + 0.5f) / 4)) / r, dy = (r - (j + (sj + 0.5f) / 4)) / r;
       float x2 = dx * dx, y2 = dy * dy;
-      if (x2 * x2 * dx + y2 * y2 * dy <= 1.0f) in++;
+      if (x2 * x2 + y2 * y2 <= 1.0f) in++;
     }
     a[j * r + i] = (uint8_t)(in * 255 / 16);
   }
@@ -280,7 +280,7 @@ static inline int cover(const uint8_t* t, int r, int w, int h, int x, int y) {
 }
 void squircleG(int x, int y, int w, int h, int r, uint16_t top, uint16_t bot, uint8_t alpha) {
   if (w <= 0 || h <= 0) return;
-  if (r > w / 2) r = w / 2; if (r > h / 2) r = h / 2;
+  r = r * 145 / 100; if (r > w / 2) r = w / 2; if (r > h / 2) r = h / 2;
   const uint8_t* t = r >= 2 ? corner(r) : nullptr; if (!t) r = 0;
   int tr, tg, tb, br, bg_, bb; rgbOf(top, tr, tg, tb); rgbOf(bot, br, bg_, bb);
   for (int row = 0; row < h; row++) {
@@ -301,7 +301,7 @@ void squircleG(int x, int y, int w, int h, int r, uint16_t top, uint16_t bot, ui
 void squircle(int x, int y, int w, int h, int r, uint16_t c, uint8_t a) { squircleG(x, y, w, h, r, c, c, a); }
 void squircleRing(int x, int y, int w, int h, int r, int t, uint16_t c, uint8_t alpha) {
   if (w <= 0 || h <= 0 || t <= 0) return;
-  if (r > w / 2) r = w / 2; if (r > h / 2) r = h / 2;
+  r = r * 145 / 100; if (r > w / 2) r = w / 2; if (r > h / 2) r = h / 2;
   int ri = max(0, r - t);
   const uint8_t* to = r >= 2 ? corner(r) : nullptr; const uint8_t* ti = ri >= 2 ? corner(ri) : nullptr;
   int iw = w - 2 * t, ih = h - 2 * t;
