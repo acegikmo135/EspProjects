@@ -1,8 +1,8 @@
 {
- "version": "2.0.1",
- "num": 20001,
+ "version": "2.0.2",
+ "num": 20002,
  "url": "../release/firmware-ota.bin",
- "sha256": "f49c3e93aec3b243361916868899e6158f337f9e08f09a1e6a8053761858efdf",
- "size": 1839984,
- "notes": "Rounder squircles, calmer wallpapers and iOS system colours"
+ "sha256": "843982cc5f4180f2b2642a986c4b187bb24002bff882041acdf2bc28ced36194",
+ "size": 1840016,
+ "notes": "Much rounder iOS-style squircles"
 }

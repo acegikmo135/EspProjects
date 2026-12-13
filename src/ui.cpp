@@ -77,7 +77,7 @@ void progress(int x, int y, int w, int h, int pct, uint16_t c) {
 }
 void appIcon(int cx, int cy, int r, int icon, uint16_t color, const String& glyph, uint16_t) {
   int s = 2 * r;
-  gfx::squircleG(cx - r, cy - r, s, s, (int)(s * 0.30f), gfx::lighten(color, 0.14f), gfx::darken(color, 0.08f));
+  gfx::squircleG(cx - r, cy - r, s, s, (int)(s * 0.28f), gfx::lighten(color, 0.14f), gfx::darken(color, 0.08f));
   if (icon != IC_NONE) gfx::icon(icon, cx, cy, (int)(s * 0.54f), col::WHITE, color);
   else if (glyph.length()) gfx::text(cx, cy + 1, glyph.substring(0, 1), s >= 40 ? F_BIG : F_MED, col::WHITE, 1);
 }

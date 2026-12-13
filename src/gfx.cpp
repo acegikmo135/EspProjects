@@ -263,7 +263,7 @@ static const uint8_t* corner(int r) {
     for (int sj = 0; sj < 4; sj++) for (int si = 0; si < 4; si++) {
       float dx = (r - (i + (si + 0.5f) / 4)) / r, dy = (r - (j + (sj + 0.5f) / 4)) / r;
       float x2 = dx * dx, y2 = dy * dy;
-      if (x2 * x2 + y2 * y2 <= 1.0f) in++;
+      if (x2 * dx + y2 * dy <= 1.0f) in++;
     }
     a[j * r + i] = (uint8_t)(in * 255 / 16);
   }
@@ -280,7 +280,7 @@ static inline int cover(const uint8_t* t, int r, int w, int h, int x, int y) {
 }
 void squircleG(int x, int y, int w, int h, int r, uint16_t top, uint16_t bot, uint8_t alpha) {
   if (w <= 0 || h <= 0) return;
-  r = r * 145 / 100; if (r > w / 2) r = w / 2; if (r > h / 2) r = h / 2;
+  r = r * 175 / 100; if (r > w / 2) r = w / 2; if (r > h / 2) r = h / 2;
   const uint8_t* t = r >= 2 ? corner(r) : nullptr; if (!t) r = 0;
   int tr, tg, tb, br, bg_, bb; rgbOf(top, tr, tg, tb); rgbOf(bot, br, bg_, bb);
   for (int row = 0; row < h; row++) {
@@ -301,7 +301,7 @@ void squircleG(int x, int y, int w, int h, int r, uint16_t top, uint16_t bot, ui
 void squircle(int x, int y, int w, int h, int r, uint16_t c, uint8_t a) { squircleG(x, y, w, h, r, c, c, a); }
 void squircleRing(int x, int y, int w, int h, int r, int t, uint16_t c, uint8_t alpha) {
   if (w <= 0 || h <= 0 || t <= 0) return;
-  r = r * 145 / 100; if (r > w / 2) r = w / 2; if (r > h / 2) r = h / 2;
+  r = r * 175 / 100; if (r > w / 2) r = w / 2; if (r > h / 2) r = h / 2;
   int ri = max(0, r - t);
   const uint8_t* to = r >= 2 ? corner(r) : nullptr; const uint8_t* ti = ri >= 2 ? corner(ri) : nullptr;
   int iw = w - 2 * t, ih = h - 2 * t;
