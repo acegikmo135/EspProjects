@@ -21,7 +21,7 @@
 #include "locate.h"
 #include "detect.h"
 
-#define FW_VER "2.0.0"
+#define FW_VER "2.1.0"
 #define CFG_VER 2
 
 extern const uint8_t three_start[]  asm("_binary_web_three_min_js_gz_start");
@@ -60,7 +60,8 @@ static const uint8_t L_TX[4] = {0, 1, 0, 1};
 static const uint8_t L_RX[4] = {2, 3, 3, 2};
 static const char* NODE_NAME[4] = {"TX1 (ESP8266)", "TX2 (ESP8266)", "RX (ESP32)", "HUB (ESP32-S3)"};
 
-struct LinkLive { bool alive, warm, csiOk; float csiAct, rssiAct, rssi; uint8_t pps; } L[4];
+struct LinkLive { bool alive, warm, csiOk, have; float csiAct, rssiAct, rssi; uint8_t pps, cps; } L[4];
+uint8_t why[4];     // 0 ok, 1 no signal, 2 warming, 3 too few frames, 4 no baseline
 bool nodeOnline[4] = {false, false, false, true};
 
 StatsPkt remStats; volatile uint32_t lastStats = 0;
@@ -78,6 +79,15 @@ bool calibOn = false; uint32_t calibStart = 0; const uint32_t CALIB_MS = 32000;
 // learning positions
 struct Learn { bool on = false, rec = false; uint8_t g = 3, spot = 0; uint32_t t0 = 0; float sum[4]; int cnt = 0; } learn;
 const uint32_t LEARN_MS = 8000, LEARN_SETTLE = 1500;
+
+// ---------------------------------------------------------------- log ring (shown on the web page)
+struct LogLine { uint32_t seq, t; uint8_t src; char txt[200]; };
+static LogLine logbuf[40]; static uint32_t logSeq = 0; static portMUX_TYPE logMux = portMUX_INITIALIZER_UNLOCKED;
+void logAdd(uint8_t src, const char* txt) {
+  portENTER_CRITICAL(&logMux);
+  LogLine& l = logbuf[logSeq % 40]; l.seq = ++logSeq; l.t = millis(); l.src = src; strlcpy(l.txt, txt, sizeof(l.txt));
+  portEXIT_CRITICAL(&logMux);
+}
 
 // ---------------------------------------------------------------- storage
 void saveCfg() {
@@ -121,6 +131,11 @@ void rebuildLocator() {
 
 // ---------------------------------------------------------------- radio
 void onOther(const uint8_t*, const uint8_t* d, int len) {
+  if (len == (int)sizeof(LogPkt)) {
+    const LogPkt* lp = (const LogPkt*)d;
+    if (lp->magic == WS_MAGIC && lp->type == PKT_LOG) { char tmp[201]; memcpy(tmp, lp->text, 200); tmp[200] = 0; logAdd(1, tmp); }
+    return;
+  }
   if (len == (int)sizeof(StatsPkt)) {
     const StatsPkt* s = (const StatsPkt*)d;
     if (s->magic == WS_MAGIC && s->type == PKT_STATS) { memcpy(&remStats, s, sizeof(StatsPkt)); lastStats = millis(); }
@@ -161,7 +176,7 @@ void processWindow(uint32_t now) {
   const int lt[2] = {2, 1};   // local links: TX1->HUB (2), TX2->HUB (1)
   for (int k = 0; k < 2; k++) {
     LinkOut& o = links.t[k].out; LinkLive& l = L[lt[k]];
-    l.alive = o.alive; l.warm = o.warm; l.csiOk = o.csiOk; l.csiAct = o.csiAct; l.rssiAct = o.rssiAct; l.rssi = o.rssiAvg; l.pps = o.pps;
+    l.alive = o.alive; l.warm = o.warm; l.csiOk = o.csiOk; l.have = o.haveR; l.cps = o.cps; l.csiAct = o.csiAct; l.rssiAct = o.rssiAct; l.rssi = o.rssiAvg; l.pps = o.pps;
   }
   const int rt[2] = {0, 3};   // remote links: TX1->RX (0), TX2->RX (3)
   static uint32_t aliveSince[2] = {0, 0};
@@ -170,9 +185,9 @@ void processWindow(uint32_t now) {
     StatsPkt s = remStats;
     if (rxAlive && s.n >= 2 && (s.l[k].flags & 2)) {
       if (!aliveSince[k]) aliveSince[k] = now;
-      l.alive = true; l.warm = (s.l[k].flags & 4) || (now - aliveSince[k] > 6000);   // older RX firmware has no warm flag l.csiOk = s.l[k].flags & 1; l.csiAct = s.l[k].csiAct / 1000.0f; l.rssiAct = s.l[k].rssiAct / 1000.0f;
+      l.alive = true; l.warm = (s.l[k].flags & 4) || (now - aliveSince[k] > 6000);   // older RX firmware has no warm flag l.csiOk = s.l[k].flags & 1; l.have = s.l[k].flags & 8; l.cps = 0; l.csiAct = s.l[k].csiAct / 1000.0f; l.rssiAct = s.l[k].rssiAct / 1000.0f;
       l.rssi = s.l[k].rssi; l.pps = s.l[k].pps;
-    } else { aliveSince[k] = 0; l.alive = l.warm = l.csiOk = false; l.csiAct = l.rssiAct = 0; l.pps = 0; }
+    } else { aliveSince[k] = 0; l.alive = l.warm = l.csiOk = l.have = false; l.csiAct = l.rssiAct = 0; l.pps = 0; }
   }
   nodeOnline[NODE_TX1] = L[0].alive || L[2].alive;
   nodeOnline[NODE_TX2] = L[1].alive || L[3].alive;
@@ -182,7 +197,8 @@ void processWindow(uint32_t now) {
   float csi[4], rs[4]; bool valid[4], cok[4]; warming = false;
   for (int i = 0; i < 4; i++) {
     csi[i] = L[i].csiAct; rs[i] = L[i].rssiAct; cok[i] = L[i].csiOk;
-    valid[i] = L[i].alive && L[i].warm && L[i].pps >= 8;      // need a warmed-up link with enough frames
+    valid[i] = L[i].alive && L[i].warm && (L[i].csiOk || L[i].have);      // a warmed-up link with enough frames
+    why[i] = !L[i].alive ? 1 : (!L[i].warm ? 2 : (!(L[i].csiOk || L[i].have) ? 3 : ((base.valid && base.q[i] == 3) ? 4 : 0)));
     if (L[i].alive && !L[i].warm) warming = true;
   }
   if (calibOn) {
@@ -279,6 +295,7 @@ String stateJson() {
   for (int i = 0; i < 4; i++) {
     JsonObject o = ls.add<JsonObject>();
     o["q"] = base.q[i]; o["mu"] = serialized(String(base.muC[i], 3)); o["sd"] = serialized(String(base.sdC[i], 3));
+    o["why"] = why[i]; o["cps"] = L[i].cps;
     o["a"] = L_TX[i]; o["b"] = L_RX[i]; o["on"] = L[i].alive; o["warm"] = L[i].warm; o["csi"] = L[i].csiOk;
     o["z"] = serialized(String(dt.zs[i], 2)); o["rssi"] = (int)L[i].rssi; o["pps"] = L[i].pps;
     o["ca"] = serialized(String(L[i].csiAct, 3)); o["ra"] = serialized(String(L[i].rssiAct, 2));
@@ -320,6 +337,18 @@ void setupWeb() {
   server.on("/three.min.js", HTTP_GET, []() { sendGz(three_start, three_end, "application/javascript", true); });
   server.on("/api/state", HTTP_GET, []() { server.sendHeader("Cache-Control", "no-store"); server.send(200, "application/json", stateJson()); });
   server.on("/api/config", HTTP_GET, []() { server.send(200, "application/json", configJson()); });
+  server.on("/api/log", HTTP_GET, []() {
+    uint32_t since = server.arg("since").toInt(); String out; out.reserve(4000);
+    out = "{\"seq\":"; out += logSeq; out += ",\"lines\":[";
+    bool first = true; uint32_t from = logSeq > 40 ? logSeq - 40 : 0; if (since > from) from = since;
+    for (uint32_t q = from; q < logSeq; q++) {
+      LogLine l; portENTER_CRITICAL(&logMux); l = logbuf[q % 40]; portEXIT_CRITICAL(&logMux);
+      if (l.seq != q + 1) continue;
+      JsonDocument d; d["n"] = l.seq; d["t"] = l.t; d["s"] = l.src ? "RX" : "HUB"; d["x"] = l.txt;
+      String one; serializeJson(d, one); if (!first) out += ","; out += one; first = false;
+    }
+    out += "]}"; server.sendHeader("Cache-Control", "no-store"); server.send(200, "application/json", out);
+  });
   server.on("/api/config", HTTP_POST, []() {
     JsonDocument d; if (deserializeJson(d, server.arg("plain"))) { server.send(400, "text/plain", "bad json"); return; }
     bool radio = false; float oW = cfg.W, oD = cfg.D;
@@ -387,11 +416,15 @@ void loop() {
   if (radioOk && now - lastWin >= WS_WINDOW_MS) { lastWin = now; processWindow(now); }
   if (radioOk && now - lastStat >= 500) { lastStat = now; sendStatus(); }
   ledTick(now);
-  if (now - lastLog > 5000) {
+  if (now - lastLog > 2000) {
     lastLog = now;
-    Serial.printf("present=%d near=%d pos=(%.2f,%.2f) S=%.2f thr=%.2f | z: %.1f %.1f %.1f %.1f | alive %d%d%d%d warm %d%d%d%d pps %u %u %u %u | csi %u\n", present, nearby, px, py, dt.S, dt.thr,
-      dt.zs[0], dt.zs[1], dt.zs[2], dt.zs[3], L[0].alive, L[1].alive, L[2].alive, L[3].alive, L[0].warm, L[1].warm, L[2].warm, L[3].warm,
-      L[0].pps, L[1].pps, L[2].pps, L[3].pps, links.csiTotal);
+    char b[200];
+    snprintf(b, sizeof(b), "present=%d near=%d pos=(%.2f,%.2f) S=%.2f thr=%.2f | z %.1f %.1f %.1f %.1f | fps(TX1>RX,TX2>HUB,TX1>HUB,TX2>RX) %u %u %u %u | why %u%u%u%u | csiTotal %u",
+      present, nearby, px, py, dt.S, dt.thr, dt.zs[0], dt.zs[1], dt.zs[2], dt.zs[3], L[0].pps, L[1].pps, L[2].pps, L[3].pps, why[0], why[1], why[2], why[3], (unsigned)links.csiTotal);
+    Serial.println(b); logAdd(0, b);
+    snprintf(b, sizeof(b), "local TX1>HUB fps=%u csi/s=%u rssi=%d csiAct=%.3f rssiAct=%.2f | TX2>HUB fps=%u csi/s=%u rssi=%d csiAct=%.3f rssiAct=%.2f",
+      L[2].pps, L[2].cps, (int)L[2].rssi, L[2].csiAct, L[2].rssiAct, L[1].pps, L[1].cps, (int)L[1].rssi, L[1].csiAct, L[1].rssiAct);
+    logAdd(0, b);
   }
   if (needReboot && now > rebootAt) ESP.restart();
   delay(1);

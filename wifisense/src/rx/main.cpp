@@ -66,18 +66,23 @@ void loop() {
     StatsPkt s; s.magic = WS_MAGIC; s.type = PKT_STATS; s.rxId = 0; s.n = 2;
     for (int i = 0; i < 2; i++) {
       LinkOut& o = links.t[i].out; LinkStat& l = s.l[i];
-      l.txId = i + 1; l.flags = (o.csiOk ? 1 : 0) | (o.alive ? 2 : 0) | (o.warm ? 4 : 0);
+      l.txId = i + 1; l.flags = (o.csiOk ? 1 : 0) | (o.alive ? 2 : 0) | (o.warm ? 4 : 0) | (o.haveR ? 8 : 0);
       l.csiAct = (uint16_t)constrain(o.csiAct * 1000.0f, 0.0f, 65000.0f);
       l.rssiAct = (uint16_t)constrain(o.rssiAct * 1000.0f, 0.0f, 65000.0f);
       l.rssi = (int8_t)constrain(o.rssiAvg, -127.0f, 0.0f); l.pps = o.pps;
     }
     esp_now_send(BCAST, (uint8_t*)&s, sizeof(s)); txCount++;
     static uint32_t lastLog = 0;
-    if (now - lastLog > 5000) {
+    if (now - lastLog > 2000) {
       lastLog = now;
-      Serial.printf("RX32  TX1 pps=%u rssi=%d csi=%.3f rs=%.2f | TX2 pps=%u rssi=%d csi=%.3f rs=%.2f | csi frames=%u\n",
-        links.t[0].out.pps, (int)links.t[0].out.rssiAvg, links.t[0].out.csiAct, links.t[0].out.rssiAct,
-        links.t[1].out.pps, (int)links.t[1].out.rssiAvg, links.t[1].out.csiAct, links.t[1].out.rssiAct, links.csiTotal);
+      LogPkt lp; memset(&lp, 0, sizeof(lp)); lp.magic = WS_MAGIC; lp.type = PKT_LOG; lp.rxId = 0;
+      snprintf(lp.text, sizeof(lp.text),
+        "TX1 fps=%u csi/s=%u rssi=%d csiAct=%.3f rssiAct=%.2f warm=%d | TX2 fps=%u csi/s=%u rssi=%d csiAct=%.3f rssiAct=%.2f warm=%d | csiTotal=%u heap=%u",
+        links.t[0].out.pps, links.t[0].out.cps, (int)links.t[0].out.rssiAvg, links.t[0].out.csiAct, links.t[0].out.rssiAct, links.t[0].out.warm,
+        links.t[1].out.pps, links.t[1].out.cps, (int)links.t[1].out.rssiAvg, links.t[1].out.csiAct, links.t[1].out.rssiAct, links.t[1].out.warm,
+        (unsigned)links.csiTotal, (unsigned)ESP.getFreeHeap());
+      Serial.printf("RX32  %s\n", lp.text);
+      esp_now_send(BCAST, (uint8_t*)&lp, sizeof(lp));
     }
   }
   ledTick(now);

@@ -7,7 +7,7 @@
 #include <math.h>
 #include "protocol.h"
 
-struct LinkOut { bool csiOk; float csiAct, rssiAct, rssiAvg; uint8_t pps; bool alive; bool warm; };
+struct LinkOut { bool csiOk, haveR; float csiAct, rssiAct, rssiAvg; uint8_t pps, cps; bool alive; bool warm; };
 
 class CsiLinks {
 public:
@@ -17,6 +17,7 @@ public:
     float ema[64]; bool emaInit; uint32_t emaN; uint32_t nTotal;
     float dAcc; uint16_t dN;
     float rEma; bool rInit; float rDevAcc; float rSum; uint16_t rN;
+    float dAccS, dNS, rDevS, rNS, rSumS;          // exponentially decayed sums (~0.5 s memory)
     uint32_t lastSeen;
     LinkOut out;
   } t[NTX];
@@ -43,8 +44,9 @@ public:
     esp_wifi_set_csi(true);
   }
 
-  // call every WS_WINDOW_MS from loop()
+  // call every WS_WINDOW_MS from loop(). Statistics use decayed sums so slow links (few frames/s) still give stable numbers.
   void roll(uint32_t now) {
+    const float DECAY = 0.65f;
     for (int i = 0; i < NTX; i++) {
       T& x = t[i];
       uint16_t dN, rN; float dAcc, rDev, rSum;
@@ -52,15 +54,18 @@ public:
       dN = x.dN; dAcc = x.dAcc; rN = x.rN; rDev = x.rDevAcc; rSum = x.rSum;
       x.dN = 0; x.dAcc = 0; x.rN = 0; x.rDevAcc = 0; x.rSum = 0;
       portEXIT_CRITICAL(&mux);
+      x.dAccS = x.dAccS * DECAY + dAcc; x.dNS = x.dNS * DECAY + dN;
+      x.rDevS = x.rDevS * DECAY + rDev; x.rNS = x.rNS * DECAY + rN; x.rSumS = x.rSumS * DECAY + rSum;
       LinkOut& o = x.out;
       o.alive = x.known && (now - x.lastSeen < 2000);
       o.warm = x.nTotal >= 120 && (x.emaN >= 120 || x.emaN < 5);     // ~3 s of frames: references have settled
-      o.csiOk = dN >= 2;
-      o.csiAct = dN ? dAcc / dN : 0;
-      o.rssiAct = rN ? rDev / rN : 0;
-      o.rssiAvg = rN ? rSum / rN : (o.alive ? o.rssiAvg : -100);
-      uint32_t p = (uint32_t)rN * (1000 / WS_WINDOW_MS);
-      o.pps = p > 255 ? 255 : p;
+      o.csiOk = x.dNS >= 3.0f;
+      o.csiAct = o.csiOk ? x.dAccS / x.dNS : 0;
+      o.haveR = x.rNS >= 3.0f;
+      o.rssiAct = o.haveR ? x.rDevS / x.rNS : 0;
+      if (x.rNS > 0.5f) o.rssiAvg = x.rSumS / x.rNS; else if (!o.alive) o.rssiAvg = -100;
+      float f = x.rNS * (1.0f - DECAY) * (1000 / WS_WINDOW_MS), c = x.dNS * (1.0f - DECAY) * (1000 / WS_WINDOW_MS);
+      o.pps = f > 255 ? 255 : (uint8_t)f; o.cps = c > 255 ? 255 : (uint8_t)c;
     }
   }
 

@@ -44,7 +44,7 @@ input[type=range]{width:100%}
 <div class="top"><div class="brand">&#128246; WiFi Sense</div><div id="st" class="pill">connecting&hellip;</div><div class="sp"></div>
 <button class="pill" id="tp" style="color:var(--tx);cursor:pointer">Top view</button><button class="pill" id="pt" style="color:var(--tx);cursor:pointer">Panel</button></div>
 <div class="panel" id="panel">
- <div class="tabs"><button data-t="live" class="on">Live</button><button data-t="links">Links</button><button data-t="set">Settings</button></div>
+ <div class="tabs"><button data-t="live" class="on">Live</button><button data-t="links">Links</button><button data-t="log">Log</button><button data-t="set">Settings</button></div>
  <div class="body">
   <div class="sec on" id="live">
    <h4>Person</h4><div class="big" id="pos">&mdash;</div><div class="small" id="posd">no one detected</div>
@@ -60,6 +60,12 @@ input[type=range]{width:100%}
    <div class="row"><span>Firmware</span><span id="ver">&mdash;</span></div>
   </div>
   <div class="sec" id="links"><div id="lklist"></div><p class="small">Bars show how far each link is from its empty-room baseline (z-score). Source <b>CSI</b> = subcarrier amplitude, <b>RSSI</b> = signal strength fallback.</p></div>
+  <div class="sec" id="log">
+   <div class="g2"><button class="btn g" id="lcp">Copy log</button><button class="btn g" id="lclr2">Clear</button></div>
+   <pre id="logt" style="font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all;margin:6px 0;color:#b8c4d8"></pre>
+   <textarea id="lcpbuf" style="position:fixed;left:-999px;top:0"></textarea>
+   <p class="small">Live serial output of the <b>HUB</b> and of the <b>RX</b> ESP32 (sent to the hub by radio). Press Copy log and paste it to me.</p>
+  </div>
   <div class="sec" id="set">
    <h4>Step 1 - Calibrate (empty room)</h4>
    <p class="small">Records how noisy the <b>empty</b> room is. The detection trigger level is <b>learned from this noise</b>, so do it carefully:
@@ -207,7 +213,7 @@ function apply(){
  $('nodes').innerHTML=S.nodes.map(function(n){return '<div class="row"><span><i class="dot'+(n.on?' on':'')+'"></i>'+n.name+'</span><span>'+(n.on?'online':'offline')+'</span></div>'}).join('');
  $('bl').textContent=S.baseline?'calibrated':'NOT calibrated';
  $('mem').textContent=Math.round(S.heap/1024)+' / '+Math.round(S.psram/1024)+' KB';$('ver').textContent=S.ver;
- var html='';for(var i=0;i<S.links.length;i++){var l=S.links[i];var QN=['baseline good','baseline noisy','baseline unstable - redo','no baseline'],QC=['var(--ok)','var(--warn)','var(--bad)','var(--dim)'];html+='<div class="lk"><div class="h"><span>'+NODE_SHORT[l.a]+' &rarr; '+NODE_SHORT[l.b]+'</span><span>'+(l.on?('z '+l.z.toFixed(1)+' &middot; '+(l.csi?'CSI':'RSSI')+' &middot; '+l.rssi+' dBm &middot; '+l.pps+'/s'+(l.warm?'':' &middot; warming')):'<span style="color:var(--bad)">no signal</span>')+'</span></div><div class="bar"><i style="width:'+Math.min(100,l.z/8*100)+'%;background:#'+('000000'+zcol(l.z).toString(16)).slice(-6)+'"></i></div><div class="small" style="color:'+QC[l.q]+'">'+QN[l.q]+(l.q<3?' (mean '+l.mu+', noise '+l.sd+') now csi '+l.ca+' rssi '+l.ra:'')+'</div></div>'}
+ var html='';for(var i=0;i<S.links.length;i++){var l=S.links[i];var WHY=['','no signal from this link','warming up','TOO FEW FRAMES ('+'link too weak / too slow)','no baseline - this link was too weak during calibration; fix placement and recalibrate'];var QN=['baseline good','baseline noisy','baseline unstable - redo','no baseline'],QC=['var(--ok)','var(--warn)','var(--bad)','var(--dim)'];html+='<div class="lk"><div class="h"><span>'+NODE_SHORT[l.a]+' &rarr; '+NODE_SHORT[l.b]+'</span><span>'+(l.on?('z '+l.z.toFixed(1)+' &middot; '+(l.csi?'CSI':'RSSI')+' &middot; '+l.rssi+' dBm &middot; '+l.pps+'/s'+(l.warm?'':' &middot; warming')):'<span style="color:var(--bad)">no signal</span>')+'</span></div><div class="bar"><i style="width:'+Math.min(100,l.z/8*100)+'%;background:#'+('000000'+zcol(l.z).toString(16)).slice(-6)+'"></i></div><div class="small" style="color:'+QC[l.q]+'">'+QN[l.q]+(l.why?('<br>'+WHY[l.why]+' &middot; '):'')+(l.q<3?' (mean '+l.mu+', noise '+l.sd+') now csi '+l.ca+' rssi '+l.ra:'')+'</div></div>'}
  $('lklist').innerHTML=html;
  var Ln=S.learn;$('lrn').style.display=Ln.on?'block':'none';$('lrec').style.display=(Ln.on&&!Ln.rec)?'block':'none';$('lcan').style.display=Ln.on?'block':'none';
  if(Ln.on){var k=Ln.spot;$('lrn').innerHTML=Ln.rec?('<b>Recording spot '+(k+1)+' of '+Ln.n+'</b> - keep moving slowly around it... '+Ln.sec+' s'):('<b>Spot '+(k+1)+' of '+Ln.n+'</b>: stand at x '+Ln.xs[k].toFixed(2)+' m, y '+Ln.ys[k].toFixed(2)+' m (shown as the white marker on the floor plan), then press Record.');drawSpots(Ln)}else drawSpots(null);
@@ -243,6 +249,14 @@ $('reboot').onclick=function(){post('/api/reboot')};
 $('fac').onclick=function(){if(confirm('Erase all settings and the baseline?'))post('/api/factory')};
 $('upl').onclick=function(){var f=$('fw').files[0];if(!f){alert('Choose hub-ota.bin first');return}var fd=new FormData();fd.append('fw',f);
  fetch('/update',{method:'POST',body:fd}).then(function(r){return r.json()}).then(function(r){alert(r.ok?'Updated - hub is rebooting.':'Update failed')}).catch(function(){alert('Hub is rebooting...')})};
+var logSeq=0,logLines=[];
+function pollLog(){if(!$('log').classList.contains('on')){setTimeout(pollLog,800);return}
+ fetch('/api/log?since='+logSeq,{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+  j.lines.forEach(function(l){logLines.push(('['+(l.t/1000).toFixed(1)+'s] '+l.s+'  '+l.x))});if(j.seq<logSeq)logLines=[];logSeq=j.seq;
+  if(logLines.length>200)logLines=logLines.slice(-200);var el=$('logt');var atEnd=el.parentNode.scrollTop+el.parentNode.clientHeight>=el.parentNode.scrollHeight-40;el.textContent=logLines.join('\n');if(atEnd)el.parentNode.scrollTop=el.parentNode.scrollHeight}).catch(function(){}).then(function(){setTimeout(pollLog,1500)})}
+$('lcp').onclick=function(){var b=$('lcpbuf');b.value=logLines.join('\n');b.select();try{document.execCommand('copy');alert('Log copied - paste it into the chat')}catch(e){alert('Select the text and copy it manually')}};
+$('lclr2').onclick=function(){logLines=[];$('logt').textContent=''};
+pollLog();
 function loadCfg(){return fetch('/api/config').then(function(r){return r.json()}).then(function(j){cfg=j;room.W=j.W;room.D=j.D;fillCfg();build()})}
 loadCfg().then(function(){poll();requestAnimationFrame(loop)});
 })();
