@@ -24,7 +24,7 @@ struct ProbePkt {
 // per-link features measured by a receiver
 struct LinkStat {
   uint8_t  txId;      // 1 / 2
-  uint8_t  flags;     // bit0: CSI valid in this window
+  uint8_t  flags;     // bit0: CSI valid in this window, bit1: alive, bit2: warmed up
   uint16_t csiAct;    // CSI activity  x1000
   uint16_t rssiAct;   // RSSI activity x1000 (mean |rssi-ema| in dB)
   int8_t   rssi;      // average RSSI dBm

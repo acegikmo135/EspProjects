@@ -66,7 +66,7 @@ void loop() {
     StatsPkt s; s.magic = WS_MAGIC; s.type = PKT_STATS; s.rxId = 0; s.n = 2;
     for (int i = 0; i < 2; i++) {
       LinkOut& o = links.t[i].out; LinkStat& l = s.l[i];
-      l.txId = i + 1; l.flags = (o.csiOk ? 1 : 0) | (o.alive ? 2 : 0);
+      l.txId = i + 1; l.flags = (o.csiOk ? 1 : 0) | (o.alive ? 2 : 0) | (o.warm ? 4 : 0);
       l.csiAct = (uint16_t)constrain(o.csiAct * 1000.0f, 0.0f, 65000.0f);
       l.rssiAct = (uint16_t)constrain(o.rssiAct * 1000.0f, 0.0f, 65000.0f);
       l.rssi = (int8_t)constrain(o.rssiAvg, -127.0f, 0.0f); l.pps = o.pps;

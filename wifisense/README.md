@@ -21,20 +21,21 @@ python -m esptool --chip esp8266 --port COMx --baud 460800 write_flash 0x0 relea
 ```
 Later hub updates can be uploaded from the web UI (Settings -> `wifisense-hub-ota.bin`).
 
-## Place
+## Place (seen from above)
 ```
- A: TX1 (0,0) ------------------- B: TX2 (W,0)
-        |  \                     /  |
-        |    \     crossing    /    |
-        |      \  diagonals  /      |
- D: HUB (0,D) ------------------- C: RX (W,D)
+ HUB (0,0) ----------------- RX (W,0)
+     |  \                    /  |
+     |    \   crossing     /    |
+     |      \ diagonals  /      |
+ TX1 (0,D) ----------------- TX2 (W,D)
 ```
-Links: TX1->RX (diagonal), TX2->HUB (diagonal), TX1->HUB and TX2->RX (the two short sides). Put boards ~1 m high on a shelf/table,
-powered by USB, with line of sight across the room. Enter the real room size and node coordinates under Settings.
+x goes right, y goes down. Links: TX1->RX and TX2->HUB are the diagonals, TX1->HUB and TX2->RX the left/right sides.
+Boards ~1 m high with a clear line across the room. The firmware ships prefilled for a 2.33 m square room; change it in Settings.
 
 ## Use
 1. Power all boards. Join Wi-Fi **WiFiSense** (password `sense1234`, change it in Settings), open **http://192.168.4.1**.
-2. Wait until the Nodes list shows all online, **leave the room**, press **Calibrate** (20 s). Do this again if furniture moves.
+2. Wait until all nodes are online and 'warming' disappears, **leave the room**, press **Calibrate** (32 s). The trigger level is learned from that empty-room noise.
+2b. (Recommended) **Learn positions**: Settings -> Learn positions, stand on each numbered spot and shuffle slowly for 8 s. Position accuracy improves a lot because it uses real measurements from your room.
 3. Walk in: the status turns red, the person marker/heat map follows you; the trail shows recent movement.
 
 Everything is on channel 1 (`WS_CHANNEL` in `common/protocol.h`); the hub AP is fixed to it so all boards stay aligned. The hub has no internet; three.js is embedded.

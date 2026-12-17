@@ -7,14 +7,14 @@
 #include <math.h>
 #include "protocol.h"
 
-struct LinkOut { bool csiOk; float csiAct, rssiAct, rssiAvg; uint8_t pps; bool alive; };
+struct LinkOut { bool csiOk; float csiAct, rssiAct, rssiAvg; uint8_t pps; bool alive; bool warm; };
 
 class CsiLinks {
 public:
   static const int NTX = 2;
   struct T {
     uint8_t mac[6]; volatile bool known;
-    float ema[64]; bool emaInit;
+    float ema[64]; bool emaInit; uint32_t emaN; uint32_t nTotal;
     float dAcc; uint16_t dN;
     float rEma; bool rInit; float rDevAcc; float rSum; uint16_t rN;
     uint32_t lastSeen;
@@ -54,6 +54,7 @@ public:
       portEXIT_CRITICAL(&mux);
       LinkOut& o = x.out;
       o.alive = x.known && (now - x.lastSeen < 2000);
+      o.warm = x.nTotal >= 120 && (x.emaN >= 120 || x.emaN < 5);     // ~3 s of frames: references have settled
       o.csiOk = dN >= 2;
       o.csiAct = dN ? dAcc / dN : 0;
       o.rssiAct = rN ? rDev / rN : 0;
@@ -78,7 +79,7 @@ private:
       const ProbePkt* p = (const ProbePkt*)data;
       if (p->magic == WS_MAGIC && p->type == PKT_PROBE && p->txId >= 1 && p->txId <= NTX) {
         T& x = s->t[p->txId - 1];
-        if (!x.known || memcmp(x.mac, mac, 6)) { memcpy(x.mac, mac, 6); x.emaInit = false; x.known = true; }
+        if (!x.known || memcmp(x.mac, mac, 6)) { memcpy(x.mac, mac, 6); x.emaInit = false; x.emaN = 0; x.nTotal = 0; x.known = true; }
         x.lastSeen = millis();
         return;
       }
@@ -98,7 +99,7 @@ private:
     if (!x.rInit) { x.rEma = r; x.rInit = true; }
     x.rDevAcc += fabsf(r - x.rEma);
     x.rEma += 0.03f * (r - x.rEma);
-    x.rSum += r; x.rN++;
+    x.rSum += r; x.rN++; x.nTotal++;
     x.lastSeen = millis();
     portEXIT_CRITICAL_ISR(&s->mux);
   }
@@ -123,9 +124,9 @@ private:
       float v = a[k] / m;
       if (!x.emaInit) x.ema[k] = v;
       d += fabsf(v - x.ema[k]);
-      x.ema[k] += 0.004f * (v - x.ema[k]);     // ~250-frame (~6 s) reference
+      x.ema[k] += fmaxf(0.004f, 1.0f / (x.emaN + 2)) * (v - x.ema[k]);   // running mean while warming up, then ~6 s reference
     }
-    x.emaInit = true;
+    x.emaInit = true; x.emaN++;
     d /= n;
     portENTER_CRITICAL_ISR(&s->mux);
     x.dAcc += d; x.dN++;

@@ -93,3 +93,47 @@ struct Locator {
     return 1;
   }
 };
+
+// ---- Learned-position ("fingerprint") locator --------------------------------------------
+// The user walks around a few marked spots; the mean link-disturbance vector of each spot is stored.
+// Live position = weighted blend of the spots whose stored vector best matches the live vector.
+struct FpLoc {
+  static const int MAXS = 16;
+  int n = 0; float W = 0, D = 0, spacing = 1;
+  float x[MAXS], y[MAXS], v[MAXS][4];
+
+  static float scoreOf(const float z[4], const bool ok[4]) {
+    float a = 0, b = 0; int c = 0;
+    for (int i = 0; i < 4; i++) if (ok[i]) { c++; float q = z[i]; if (q > a) { b = a; a = q; } else if (q > b) b = q; }
+    if (!c) return 0; if (c == 1) return 0.7f * a; return sqrtf((a * a + b * b) * 0.5f);
+  }
+  // spot grid g x g with margin m inside W x D
+  void makeSpots(int g, float w, float d) {
+    W = w; D = d; n = 0;
+    float m = fmaxf(0.3f, 0.15f * fminf(w, d));
+    for (int j = 0; j < g; j++) for (int i = 0; i < g; i++) {
+      x[n] = m + (w - 2 * m) * i / (g - 1); y[n] = m + (d - 2 * m) * j / (g - 1);
+      for (int k = 0; k < 4; k++) v[n][k] = 0; n++;
+    }
+    spacing = fminf((w - 2 * m) / (g - 1), (d - 2 * m) / (g - 1));
+  }
+  // 0 = no evidence, 1 = fix, 2 = not explained by any learned spot (outside / too weak)
+  int locate(const float zs[4], const bool ok[4], float zone, float& ox, float& oy, float& conf) const {
+    int cnt = 0; for (int i = 0; i < 4; i++) if (ok[i]) cnt++;
+    if (n < 4 || cnt < 2) return 0;
+    float d[MAXS], dmin = 1e9f; int bk = 0;
+    for (int k = 0; k < n; k++) {
+      float s = 0;
+      for (int i = 0; i < 4; i++) if (ok[i]) { float df = zs[i] - v[k][i]; s += df * df / (1.0f + 0.2f * v[k][i] * v[k][i]); }
+      d[k] = s / cnt; if (d[k] < dmin) { dmin = d[k]; bk = k; }
+    }
+    float dMax = 14.0f - 10.0f * zone, rMin = 0.15f + 0.45f * zone;
+    float sNow = scoreOf(zs, ok), sFp = scoreOf(v[bk], ok);
+    if (dmin > dMax || (sFp > 0.5f && sNow < rMin * sFp)) return 2;
+    float sw = 0, sx = 0, sy = 0, wmax = 0;
+    for (int k = 0; k < n; k++) { float w = expf(-(d[k] - dmin) * 1.5f); w *= w; sw += w; sx += w * x[k]; sy += w * y[k]; if (w > wmax) wmax = w; }
+    ox = sx / sw; oy = sy / sw; conf = wmax / sw; if (conf > 1) conf = 1;
+    conf = 0.35f + 0.65f * conf;
+    return 1;
+  }
+};
