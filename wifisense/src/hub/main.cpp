@@ -21,7 +21,7 @@
 #include "locate.h"
 #include "detect.h"
 
-#define FW_VER "2.1.0"
+#define FW_VER "2.1.1"
 #define CFG_VER 2
 
 extern const uint8_t three_start[]  asm("_binary_web_three_min_js_gz_start");
@@ -185,7 +185,10 @@ void processWindow(uint32_t now) {
     StatsPkt s = remStats;
     if (rxAlive && s.n >= 2 && (s.l[k].flags & 2)) {
       if (!aliveSince[k]) aliveSince[k] = now;
-      l.alive = true; l.warm = (s.l[k].flags & 4) || (now - aliveSince[k] > 6000);   // older RX firmware has no warm flag l.csiOk = s.l[k].flags & 1; l.have = s.l[k].flags & 8; l.cps = 0; l.csiAct = s.l[k].csiAct / 1000.0f; l.rssiAct = s.l[k].rssiAct / 1000.0f;
+      // (older RX firmware has no warm flag, so fall back to 6 s of continuous reception)
+      l.alive = true; l.warm = (s.l[k].flags & 4) || (now - aliveSince[k] > 6000);
+      l.csiOk = s.l[k].flags & 1; l.have = s.l[k].flags & 8; l.cps = 0;
+      l.csiAct = s.l[k].csiAct / 1000.0f; l.rssiAct = s.l[k].rssiAct / 1000.0f;
       l.rssi = s.l[k].rssi; l.pps = s.l[k].pps;
     } else { aliveSince[k] = 0; l.alive = l.warm = l.csiOk = l.have = false; l.csiAct = l.rssiAct = 0; l.pps = 0; }
   }
