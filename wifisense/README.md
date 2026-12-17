@@ -45,6 +45,21 @@ Everything is on channel 1 (`WS_CHANNEL` in `common/protocol.h`); the hub AP is 
 * **S3 RGB**: blue blink boot; red flicker = radio error; green heartbeat = OK; solid red = person; yellow 4 Hz = calibrating; magenta N flashes = N nodes offline.
   Brightness / pin (48 or 38) / off in Settings.
 
+## Settings explained (hub v1.1)
+| Setting | Meaning | Typical |
+|---|---|---|
+| Room W x D | The rectangle the 4 boards form (m): W = TX1-TX2 distance, D = TX1-HUB distance. Only inside it counts as "the zone". | measure it |
+| Node positions | Board coordinates from corner A. TX1 (0,0), TX2 (W,0), RX (W,D), HUB (0,D). | as layout |
+| Sensitivity | Size of change that counts as a person. Lower = fewer false alarms. | 0.6-1.5 (1.0) |
+| Zone strictness | Reject disturbances not explained by someone inside the rectangle -> "Activity outside zone". | 0.3-0.7 (0.5) |
+| Link width | Width of the sensitive band around each link (metres of extra path). Not the board distance. | 0.25-0.8 (0.45) |
+| Position smoothing | Heat-map blend per update. Lower = steadier but laggy. | 0.15-0.3 (0.25) |
+| Hold time | Seconds "person" stays after last movement. | 4-15 |
+
+Calibration (v1.1): 32 s, robust statistics (median/MAD/95th percentile) per link, a quality tag per link (good / noisy / unstable),
+detection is disabled until you calibrate, and the baseline slowly follows drift while the room is quiet.
+Detection needs >=4 of the last 8 windows (1.6 s) over threshold on >=2 links (or one very strong link), so single spikes are ignored.
+
 ## Honest limits
 * Expect roughly **1-1.5 m** accuracy at best (synthetic test: ~0.6 m mean error with ideal links), **one person**, a room up to ~5x5 m.
   Presence / movement is far more reliable than exact position. Detection is motion-based: someone standing perfectly still fades out after several seconds.

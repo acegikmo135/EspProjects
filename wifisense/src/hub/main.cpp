@@ -18,7 +18,7 @@
 #include "csi_link.h"
 #include "locate.h"
 
-#define FW_VER "1.0.0"
+#define FW_VER "1.1.0"
 
 extern const uint8_t three_start[]  asm("_binary_web_three_min_js_gz_start");
 extern const uint8_t three_end[]    asm("_binary_web_three_min_js_gz_end");
@@ -32,13 +32,16 @@ struct Cfg {
   float ny[4] = {0, 0, 3, 3};
   float sigma = 0.45f;            // link width (m of excess path)
   float sens  = 1.0f;             // detection sensitivity
+  float zone  = 0.5f;             // zone strictness 0..1 (higher = ignore activity outside the area)
+  float smooth = 0.25f;           // position smoothing (heat-map blend per update; lower = steadier)
+  uint8_t holdS = 4;              // seconds to keep 'present' after the last movement
   uint8_t ledBright = 40;         // 0..100 (0 = LED off)
   uint8_t ledPin = 48;            // 48 (v1.0 boards) or 38 (v1.1 boards)
   char ssid[33] = "WiFiSense";
   char pass[64] = "sense1234";
 } cfg;
 
-struct Base { float muC[4], sdC[4], muR[4], sdR[4]; bool valid; } base;
+struct Base { float muC[4], sdC[4], muR[4], sdR[4]; uint8_t q[4]; bool valid; } base;   // q: 0 good,1 noisy,2 unstable,3 no data
 Preferences pref;
 WebServer server(80);
 CsiLinks links;
@@ -57,17 +60,17 @@ uint8_t BCAST[6] = {0xFF,0xFF,0xFF,0xFF,0xFF,0xFF};
 bool radioOk = false;
 
 // detection state
-bool present = false; uint32_t holdUntil = 0;
+bool present = false, nearby = false; uint32_t holdUntil = 0; uint8_t hist = 0; float inZoneScore = 1;
 float px = 0, py = 0, conf = 0; bool havePos = false;
 float sumZ = 0, maxZ = 0;
 
 // calibration
-bool calibOn = false; uint32_t calibStart = 0; const uint32_t CALIB_MS = 20000;
-struct Acc { double n, sC, qC, sR, qR; } acc[4];
+bool calibOn = false; uint32_t calibStart = 0; const uint32_t CALIB_MS = 32000;
+const int MAXS = 170; static float sC[4][MAXS], sR[4][MAXS]; static int sN[4];
 
 // ---------------------------------------------------------------- storage
 void defaultsBase() {
-  for (int i = 0; i < 4; i++) { base.muC[i] = 0.05f; base.sdC[i] = 0.02f; base.muR[i] = 1.0f; base.sdR[i] = 0.6f; }
+  for (int i = 0; i < 4; i++) { base.muC[i] = 0.05f; base.sdC[i] = 0.02f; base.muR[i] = 1.0f; base.sdR[i] = 0.6f; base.q[i] = 3; }
   base.valid = false;
 }
 void saveCfg() {
@@ -75,6 +78,7 @@ void saveCfg() {
   pref.putFloat("W", cfg.W); pref.putFloat("D", cfg.D);
   pref.putBytes("nx", cfg.nx, sizeof(cfg.nx)); pref.putBytes("ny", cfg.ny, sizeof(cfg.ny));
   pref.putFloat("sig", cfg.sigma); pref.putFloat("sens", cfg.sens);
+  pref.putFloat("zone", cfg.zone); pref.putFloat("smo", cfg.smooth); pref.putUChar("hold", cfg.holdS);
   pref.putUChar("led", cfg.ledBright); pref.putUChar("ledPin", cfg.ledPin);
   pref.putString("ssid", cfg.ssid); pref.putString("pass", cfg.pass);
   pref.end();
@@ -87,6 +91,7 @@ void loadCfg() {
     cfg.W = pref.getFloat("W", 4); cfg.D = pref.getFloat("D", 3);
     pref.getBytes("nx", cfg.nx, sizeof(cfg.nx)); pref.getBytes("ny", cfg.ny, sizeof(cfg.ny));
     cfg.sigma = pref.getFloat("sig", 0.45f); cfg.sens = pref.getFloat("sens", 1.0f);
+    cfg.zone = pref.getFloat("zone", 0.5f); cfg.smooth = pref.getFloat("smo", 0.25f); cfg.holdS = pref.getUChar("hold", 4);
     cfg.ledBright = pref.getUChar("led", 40); cfg.ledPin = pref.getUChar("ledPin", 48);
     String s = pref.getString("ssid", cfg.ssid); strlcpy(cfg.ssid, s.c_str(), sizeof(cfg.ssid));
     s = pref.getString("pass", cfg.pass); strlcpy(cfg.pass, s.c_str(), sizeof(cfg.pass));
@@ -96,6 +101,7 @@ void loadCfg() {
 }
 void rebuildLocator() {
   LocCfg c; c.W = cfg.W; c.D = cfg.D; c.sigma = cfg.sigma;
+  c.strict = 0.20f + 0.30f * cfg.zone; c.fitMax = 0.90f - 0.65f * cfg.zone; c.heatAlpha = cfg.smooth;
   float ax[4], ay[4], bx[4], by[4];
   for (int i = 0; i < 4; i++) { ax[i] = cfg.nx[L_TX[i]]; ay[i] = cfg.ny[L_TX[i]]; bx[i] = cfg.nx[L_RX[i]]; by[i] = cfg.ny[L_RX[i]]; }
   loc.build(c, ax, ay, bx, by);
@@ -133,6 +139,34 @@ void startRadio() {
 // ---------------------------------------------------------------- processing
 static inline float clampf(float v, float a, float b) { return v < a ? a : (v > b ? b : v); }
 
+static void sortF(float* a, int n) { for (int i = 1; i < n; i++) { float v = a[i]; int j = i - 1; while (j >= 0 && a[j] > v) { a[j + 1] = a[j]; j--; } a[j + 1] = v; } }
+// robust statistics: median, sigma = max(1.4826*MAD, (p95-median)/1.645) * 1.15  (so ~5% of quiet windows exceed z=1.6)
+static void robust(const float* in, int n, float floorSd, float& mu, float& sd, float& halfDiff) {
+  static float t[MAXS], dv[MAXS];
+  memcpy(t, in, n * sizeof(float)); sortF(t, n);
+  float med = t[n / 2], p95 = t[(int)(n * 0.95f)];
+  for (int i = 0; i < n; i++) dv[i] = fabsf(in[i] - med);
+  sortF(dv, n);
+  float mad = 1.4826f * dv[n / 2];
+  mu = med; sd = fmaxf(fmaxf(mad, (p95 - med) / 1.645f) * 1.15f, floorSd);
+  float a = 0, b = 0; int h = n / 2; for (int i = 0; i < h; i++) a += in[i]; for (int i = h; i < n; i++) b += in[i];
+  halfDiff = fabsf(a / h - b / (n - h));
+}
+void finishCalib() {
+  bool any = false;
+  for (int i = 0; i < 4; i++) {
+    if (sN[i] < 40) { base.q[i] = 3; continue; }
+    float mc, sc, hc, mr, sr, hr;
+    robust(sC[i], sN[i], 0.004f, mc, sc, hc); robust(sR[i], sN[i], 0.15f, mr, sr, hr);
+    base.muC[i] = mc; base.sdC[i] = sc; base.muR[i] = mr; base.sdR[i] = sr;
+    uint8_t q = 0;
+    if (hc > 2.5f * sc && hr > 2.5f * sr) q = 2;              // drifted during calibration -> someone moved / interference
+    else if (sc > 1.0f * mc && sr > 1.0f * mr) q = 1;         // very noisy link
+    base.q[i] = q; any = true;
+  }
+  if (any) { base.valid = true; saveBase(); }
+  calibOn = false; hist = 0; holdUntil = 0; inZoneScore = 1;
+}
 void processWindow(uint32_t now) {
   links.roll(now);
   bool rxAlive = (now - lastStats) < 1500 && lastStats != 0;
@@ -158,48 +192,45 @@ void processWindow(uint32_t now) {
   nodeOnline[NODE_HUB] = radioOk;
 
   if (calibOn) {
-    for (int i = 0; i < 4; i++) if (L[i].alive) {
-      Acc& a = acc[i]; a.n++; a.sC += L[i].csiAct; a.qC += L[i].csiAct * L[i].csiAct; a.sR += L[i].rssiAct; a.qR += L[i].rssiAct * L[i].rssiAct;
-    }
-    if (now - calibStart >= CALIB_MS) {
-      for (int i = 0; i < 4; i++) {
-        Acc& a = acc[i]; if (a.n < 10) continue;
-        double mC = a.sC / a.n, vC = a.qC / a.n - mC * mC, mR = a.sR / a.n, vR = a.qR / a.n - mR * mR;
-        base.muC[i] = mC; base.sdC[i] = fmaxf(sqrtf(fmaxf(vC, 0)), 0.004f);
-        base.muR[i] = mR; base.sdR[i] = fmaxf(sqrtf(fmaxf(vR, 0)), 0.15f);
-      }
-      base.valid = true; saveBase(); calibOn = false;
-    }
+    for (int i = 0; i < 4; i++) if (L[i].alive && sN[i] < MAXS) { sC[i][sN[i]] = L[i].csiAct; sR[i][sN[i]] = L[i].rssiAct; sN[i]++; }
+    if (now - calibStart >= CALIB_MS) { finishCalib(); }
   }
 
-  // z-scores
-  sumZ = 0; maxZ = 0;
+  // z-scores against the calibrated empty-room baseline
+  sumZ = 0; maxZ = 0; int alive = 0, strong = 0;
   float zn[4]; bool w[4];
+  float thr = 4.0f / cfg.sens;
   for (int i = 0; i < 4; i++) {
     LinkLive& l = L[i];
     float zc = (l.csiAct - base.muC[i]) / base.sdC[i];
     float zr = (l.rssiAct - base.muR[i]) / base.sdR[i];
     float z = l.csiOk ? fmaxf(zc, 0.6f * zr) : 0.8f * zr;
-    z = clampf(z, 0, 12);
-    if (!l.alive) z = 0;
-    l.z = z; l.zs += 0.45f * (z - l.zs);
+    z = clampf(z, 0, 14);
+    if (!l.alive || base.q[i] == 3) z = 0;
+    l.z = z; l.zs += 0.30f * (z - l.zs);
     w[i] = l.alive;
     zn[i] = clampf(l.zs / 8.0f, 0, 1);
-    if (l.alive) { sumZ += l.zs; if (l.zs > maxZ) maxZ = l.zs; }
+    if (l.alive) { alive++; sumZ += l.zs; if (l.zs > maxZ) maxZ = l.zs; if (l.zs > thr) strong++; }
   }
-  float thr = 3.0f / cfg.sens;
-  bool raw = !calibOn && (maxZ > thr || sumZ > 2.0f * thr);
-  if (raw) holdUntil = now + 4000;
-  bool was = present;
-  present = !calibOn && (now < holdUntil);
-  if (!present) { havePos = false; conf = 0; }
-  else if (raw) {
+  // slow drift tracking of the baseline while the room has been quiet for a while
+  if (base.valid && !calibOn && !present && !nearby && now > holdUntil + 10000 && maxZ < 1.5f)
+    for (int i = 0; i < 4; i++) if (L[i].alive && base.q[i] != 3) { base.muC[i] += 0.002f * (L[i].csiAct - base.muC[i]); base.muR[i] += 0.002f * (L[i].rssiAct - base.muR[i]); }
+
+  bool rawNow = base.valid && !calibOn && ((alive >= 2 && strong >= 2) || maxZ > 1.6f * thr);
+  hist = (hist << 1) | (rawNow ? 1 : 0);
+  bool confirmed = __builtin_popcount(hist) >= 4;            // >=4 of the last 8 windows (1.6 s) -> ignores single spikes
+  if (confirmed && rawNow) holdUntil = now + (uint32_t)cfg.holdS * 1000;
+  bool active = !calibOn && base.valid && now < holdUntil;
+  if (!active) { present = nearby = false; havePos = false; conf = 0; inZoneScore = 1; loc.reset(); return; }
+  if (confirmed && rawNow) {
     float ox, oy, cf;
-    if (loc.locate(zn, w, ox, oy, cf)) {
-      if (!havePos || !was) { px = ox; py = oy; } else { px += 0.35f * (ox - px); py += 0.35f * (oy - py); }
-      conf = cf; havePos = true;
-    }
+    int r = loc.locate(zn, w, ox, oy, cf);
+    if (r == 1) { inZoneScore += 0.4f * (1 - inZoneScore); if (!havePos) { px = ox; py = oy; } else { px += 0.5f * (ox - px); py += 0.5f * (oy - py); } conf = cf; havePos = true; }
+    else if (r == 2) { inZoneScore += 0.4f * (0 - inZoneScore); }
+    else { inZoneScore += 0.4f * (1 - inZoneScore); }        // too few links to tell: assume inside
   }
+  bool inside = inZoneScore > 0.5f;
+  present = inside; nearby = !inside; if (nearby) { havePos = false; loc.reset(); }
 }
 
 // ---------------------------------------------------------------- LED
@@ -214,6 +245,7 @@ void ledTick(uint32_t now) {
   if (!radioOk) { ledWrite(((now / 60) & 1) ? 255 : 0, 0, 0); return; }
   if (calibOn) { ledWrite(((now / 125) & 1) ? 255 : 0, ((now / 125) & 1) ? 190 : 0, 0); return; }
   if (present) { ledWrite(255, 0, 0); return; }
+  if (nearby) { ledWrite(255, 90, 0); return; }
   int off = 0; for (int i = 0; i < 3; i++) if (!nodeOnline[i]) off++;
   if (off) {          // N flashes then a pause
     uint32_t cyc = now % 2400; uint32_t slot = cyc / 300;
@@ -233,8 +265,8 @@ String stateJson() {
   JsonDocument d;
   uint32_t now = millis();
   d["t"] = now; d["ver"] = FW_VER;
-  d["present"] = present; d["calib"] = calibOn; d["prog"] = calibOn ? (int)((now - calibStart) * 100 / CALIB_MS) : (base.valid ? 100 : 0);
-  d["baseline"] = base.valid;
+  d["present"] = present; d["nearby"] = nearby; d["calib"] = calibOn; d["prog"] = calibOn ? (int)((now - calibStart) * 100 / CALIB_MS) : (base.valid ? 100 : 0);
+  d["baseline"] = base.valid; d["calSec"] = (int)(CALIB_MS / 1000);
   d["x"] = px; d["y"] = py; d["conf"] = conf; d["pos"] = present && havePos;
   d["sum"] = sumZ; d["max"] = maxZ; d["heap"] = ESP.getFreeHeap(); d["psram"] = ESP.getFreePsram();
   JsonArray n = d["nodes"].to<JsonArray>();
@@ -242,6 +274,7 @@ String stateJson() {
   JsonArray ls = d["links"].to<JsonArray>();
   for (int i = 0; i < 4; i++) {
     JsonObject o = ls.add<JsonObject>();
+    o["q"] = base.q[i]; o["mu"] = serialized(String(base.muC[i], 3)); o["sd"] = serialized(String(base.sdC[i], 3));
     o["a"] = L_TX[i]; o["b"] = L_RX[i]; o["on"] = L[i].alive; o["csi"] = L[i].csiOk;
     o["z"] = serialized(String(L[i].zs, 2)); o["rssi"] = (int)L[i].rssi; o["pps"] = L[i].pps;
     o["ca"] = serialized(String(L[i].csiAct, 3)); o["ra"] = serialized(String(L[i].rssiAct, 2));
@@ -256,14 +289,14 @@ String stateJson() {
 }
 String configJson() {
   JsonDocument d;
-  d["W"] = cfg.W; d["D"] = cfg.D; d["sigma"] = cfg.sigma; d["sens"] = cfg.sens;
+  d["W"] = cfg.W; d["D"] = cfg.D; d["sigma"] = cfg.sigma; d["sens"] = cfg.sens; d["zone"] = cfg.zone; d["smooth"] = cfg.smooth; d["hold"] = cfg.holdS;
   d["led"] = cfg.ledBright; d["ledPin"] = cfg.ledPin; d["ssid"] = cfg.ssid; d["pass"] = cfg.pass;
   JsonArray a = d["nodes"].to<JsonArray>();
   for (int i = 0; i < 4; i++) { JsonObject o = a.add<JsonObject>(); o["x"] = cfg.nx[i]; o["y"] = cfg.ny[i]; o["name"] = NODE_NAME[i]; }
   String out; serializeJson(d, out); return out;
 }
 void startCalib() {
-  memset(acc, 0, sizeof(acc)); calibOn = true; calibStart = millis(); present = false; holdUntil = 0; havePos = false;
+  memset(sN, 0, sizeof(sN)); calibOn = true; hist = 0; calibStart = millis(); present = nearby = false; holdUntil = 0; havePos = false;
   for (int i = 0; i < 4; i++) L[i].zs = 0;
 }
 bool needReboot = false; uint32_t rebootAt = 0;
@@ -280,6 +313,9 @@ void setupWeb() {
     if (d["D"].is<float>()) cfg.D = clampf(d["D"], 1, 30);
     if (d["sigma"].is<float>()) cfg.sigma = clampf(d["sigma"], 0.15f, 2.0f);
     if (d["sens"].is<float>()) cfg.sens = clampf(d["sens"], 0.3f, 3.0f);
+    if (d["zone"].is<float>()) cfg.zone = clampf(d["zone"], 0, 1);
+    if (d["smooth"].is<float>()) cfg.smooth = clampf(d["smooth"], 0.05f, 0.6f);
+    if (d["hold"].is<int>()) cfg.holdS = constrain((int)d["hold"], 1, 30);
     if (d["led"].is<int>()) cfg.ledBright = constrain((int)d["led"], 0, 100);
     if (d["ledPin"].is<int>()) { int p = d["ledPin"]; if (p >= 0 && p <= 48 && p != 35 && p != 36 && p != 37) cfg.ledPin = p; }
     if (d["nodes"].is<JsonArray>()) { int i = 0; for (JsonObject o : d["nodes"].as<JsonArray>()) { if (i > 3) break; cfg.nx[i] = o["x"] | cfg.nx[i]; cfg.ny[i] = o["y"] | cfg.ny[i]; i++; } }

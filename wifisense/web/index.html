@@ -60,15 +60,29 @@ input[type=range]{width:100%}
   <div class="sec" id="links"><div id="lklist"></div><p class="small">Bars show how far each link is from its empty-room baseline (z-score). Source <b>CSI</b> = subcarrier amplitude, <b>RSSI</b> = signal strength fallback.</p></div>
   <div class="sec" id="set">
    <h4>Calibration</h4>
-   <p class="small">Leave the room (or stand still outside the area) and press Calibrate. It records 20 s of the empty room as the baseline.</p>
-   <button class="btn" id="cal">Calibrate empty room (20 s)</button>
+   <p class="small">Records the <b>empty</b> room as the "normal" level of each link. <b>Everything else is measured against it</b>, so do it carefully:
+   power all 4 boards, wait until all nodes are online, then <b>leave the room and keep the door area clear for 32 s</b> (no walking nearby, no fans/pets).
+   Redo it after moving a board or furniture, and when the Links tab shows "unstable" or "noisy".</p>
+   <button class="btn" id="cal">Calibrate empty room (32 s)</button>
    <div class="bar" id="calbar" style="display:none"><i id="calfill" style="background:var(--warn)"></i></div>
    <h4>Room (metres)</h4>
+   <p class="small">Measure the floor rectangle that the four boards form, in metres. <b>Width (X)</b> = distance TX1&harr;TX2, <b>Depth (Y)</b> = distance TX1&harr;HUB.
+   Only the area inside this rectangle is "the zone". Example 50 cm apart: width 0.5, depth 0.5.</p>
    <div class="g2"><div><label>Width (X)</label><input type="number" step="0.1" id="W"></div><div><label>Depth (Y)</label><input type="number" step="0.1" id="D"></div></div>
-   <h4>Node positions (x, y in m)</h4><div id="npos"></div>
-   <h4>Tuning</h4>
-   <label>Sensitivity <b id="sensv"></b></label><input type="range" id="sens" min="0.3" max="3" step="0.1">
-   <label>Link width <b id="sigv"></b> m</label><input type="range" id="sigma" min="0.15" max="1.5" step="0.05">
+   <h4>Node positions (x, y in m)</h4>
+   <p class="small">Where each board stands, measured from corner A (TX1 = 0,0): x to the right, y towards the hub. Normal layout: TX1 (0,0), TX2 (W,0), RX (W,D), HUB (0,D). Wrong positions = wrong location.</p>
+   <div id="npos"></div>
+   <h4>Detection tuning</h4>
+   <label>Sensitivity <b id="sensv"></b> <span class="small">(default 1.0)</span></label><input type="range" id="sens" min="0.3" max="3" step="0.1">
+   <p class="small">How big a change on a link counts as a person. <b>Lower</b> (0.6-0.8) = fewer false alarms, only strong movement is detected. <b>Higher</b> (1.5+) = detects small movement but also noise/neighbours. If it triggers with nobody there: lower this first.</p>
+   <label>Zone strictness <b id="zonev"></b> <span class="small">(default 0.5)</span></label><input type="range" id="zone" min="0" max="1" step="0.05">
+   <p class="small">Decides whether a disturbance is explained by someone <b>inside</b> the rectangle. <b>Higher</b> = movement outside the boards / behind walls is shown as "Activity outside zone" instead of a person. Too high and real people near the edges get rejected (raise in 0.1 steps).</p>
+   <label>Link width <b id="sigv"></b> m <span class="small">(default 0.45)</span></label><input type="range" id="sigma" min="0.15" max="1.5" step="0.05">
+   <p class="small">How wide the "sensitive band" around each straight link is (extra path length in metres). <b>It is NOT the distance between boards.</b> Small room / close boards: 0.25-0.4. Normal room 3-5 m: 0.45. Large or cluttered room: 0.6-0.8. Position jumping between link lines &rarr; increase; position always stuck in the middle &rarr; decrease.</p>
+   <label>Position smoothing <b id="smov"></b> <span class="small">(default 0.25)</span></label><input type="range" id="smooth" min="0.05" max="0.6" step="0.05">
+   <p class="small">How fast the marker follows you. <b>Lower</b> = steadier marker but it lags; <b>higher</b> = quicker but jittery. 0.15-0.25 is a good range.</p>
+   <label>Hold time <b id="holdv"></b> s <span class="small">(default 4)</span></label><input type="range" id="hold" min="1" max="30" step="1">
+   <p class="small">How long "person" stays after the last detected movement. A person sitting still is invisible to Wi-Fi sensing, so a longer hold keeps them marked while they sit.</p>
    <h4>LED</h4>
    <label>Brightness (0 = off) <b id="ledv"></b>%</label><input type="range" id="led" min="0" max="100" step="5">
    <label>RGB LED GPIO (48, or 38 on v1.1 boards)</label><input type="number" id="ledPin">
@@ -170,14 +184,14 @@ var failed=0,lastSig='';
 function setSt(t,c){var e=$('st');e.textContent=t;e.className='pill '+c}
 function poll(){fetch('/api/state',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){failed=0;S=j;apply()}).catch(function(){if(++failed>2)setSt('offline','bad')}).then(function(){setTimeout(poll,200)})}
 function apply(){
- if(S.calib)setSt('CALIBRATING '+S.prog+'%','warn');else if(S.present)setSt('PERSON DETECTED','bad');else setSt('ROOM EMPTY','ok');
+ if(S.calib)setSt('CALIBRATING '+S.prog+'%','warn');else if(!S.baseline)setSt('CALIBRATE FIRST','warn');else if(S.present)setSt('PERSON IN ZONE','bad');else if(S.nearby)setSt('ACTIVITY OUTSIDE ZONE','warn');else setSt('ROOM EMPTY','ok');
  $('pos').textContent=S.pos?('x '+S.x.toFixed(2)+'  y '+S.y.toFixed(2)+' m'):(S.present?'detected':'—');
- $('posd').textContent=S.pos?('confidence '+Math.round(S.conf*100)+'%'):(S.present?'position unclear':'no one detected');
+ $('posd').textContent=S.pos?('confidence '+Math.round(S.conf*100)+'%'):(S.present?'detected, position unclear':(S.nearby?'movement near the area but not inside it':(S.baseline?'no one detected':'press Calibrate in Settings first')));
  $('confbar').style.width=(S.pos?S.conf*100:0)+'%';
  $('nodes').innerHTML=S.nodes.map(function(n){return '<div class="row"><span><i class="dot'+(n.on?' on':'')+'"></i>'+n.name+'</span><span>'+(n.on?'online':'offline')+'</span></div>'}).join('');
- $('bl').textContent=S.baseline?'calibrated':'not calibrated (defaults)';
+ $('bl').textContent=S.baseline?'calibrated':'NOT calibrated';
  $('mem').textContent=Math.round(S.heap/1024)+' / '+Math.round(S.psram/1024)+' KB';$('ver').textContent=S.ver;
- var html='';for(var i=0;i<S.links.length;i++){var l=S.links[i];html+='<div class="lk"><div class="h"><span>'+NODE_SHORT[l.a]+' &rarr; '+NODE_SHORT[l.b]+'</span><span>'+(l.on?('z '+l.z.toFixed(1)+' &middot; '+(l.csi?'CSI':'RSSI')+' &middot; '+l.rssi+' dBm &middot; '+l.pps+'/s'):'<span style="color:var(--bad)">no signal</span>')+'</span></div><div class="bar"><i style="width:'+Math.min(100,l.z/8*100)+'%;background:#'+('000000'+zcol(l.z).toString(16)).slice(-6)+'"></i></div></div>'}
+ var html='';for(var i=0;i<S.links.length;i++){var l=S.links[i];var QN=['baseline good','baseline noisy','baseline unstable - redo','no baseline'],QC=['var(--ok)','var(--warn)','var(--bad)','var(--dim)'];html+='<div class="lk"><div class="h"><span>'+NODE_SHORT[l.a]+' &rarr; '+NODE_SHORT[l.b]+'</span><span>'+(l.on?('z '+l.z.toFixed(1)+' &middot; '+(l.csi?'CSI':'RSSI')+' &middot; '+l.rssi+' dBm &middot; '+l.pps+'/s'):'<span style="color:var(--bad)">no signal</span>')+'</span></div><div class="bar"><i style="width:'+Math.min(100,l.z/8*100)+'%;background:#'+('000000'+zcol(l.z).toString(16)).slice(-6)+'"></i></div><div class="small" style="color:'+QC[l.q]+'">'+QN[l.q]+(l.q<3?' (μ '+l.mu+', σ '+l.sd+')':'')+'</div></div>'}
  $('lklist').innerHTML=html;
  if(S.calib){$('calbar').style.display='block';$('calfill').style.width=S.prog+'%'}else $('calbar').style.display='none';
  if(cfg&&heatM){drawHeat($('sHeat').checked?S.heat:null);
@@ -193,15 +207,15 @@ function loop(t){requestAnimationFrame(loop);
  if(trailL){var show=$('sTrail').checked&&trailPts.length>1;trailL.visible=show;if(show){trailL.geometry.setFromPoints(trailPts.map(function(p){return new THREE.Vector3(p.x,.04,p.z)}))}}
  camUpdate();ren.render(scene,cam)}
 // ----- settings
-function fillCfg(){$('W').value=cfg.W;$('D').value=cfg.D;$('sens').value=cfg.sens;$('sigma').value=cfg.sigma;$('led').value=cfg.led;$('ledPin').value=cfg.ledPin;$('ssid').value=cfg.ssid;$('pass').value=cfg.pass;
+function fillCfg(){$('W').value=cfg.W;$('D').value=cfg.D;$('sens').value=cfg.sens;$('zone').value=cfg.zone;$('smooth').value=cfg.smooth;$('hold').value=cfg.hold;$('zonev').textContent=cfg.zone;$('smov').textContent=cfg.smooth;$('holdv').textContent=cfg.hold;$('sigma').value=cfg.sigma;$('led').value=cfg.led;$('ledPin').value=cfg.ledPin;$('ssid').value=cfg.ssid;$('pass').value=cfg.pass;
  $('sensv').textContent=cfg.sens;$('sigv').textContent=cfg.sigma;$('ledv').textContent=cfg.led;
  $('npos').innerHTML=cfg.nodes.map(function(n,i){return '<label>'+n.name+'</label><div class="g2"><input type="number" step="0.1" id="nx'+i+'" value="'+n.x+'"><input type="number" step="0.1" id="ny'+i+'" value="'+n.y+'"></div>'}).join('')}
-['sens','sigma','led'].forEach(function(id){$(id).oninput=function(){$({sens:'sensv',sigma:'sigv',led:'ledv'}[id]).textContent=$(id).value}});
+['sens','sigma','led','zone','smooth','hold'].forEach(function(id){$(id).oninput=function(){$({sens:'sensv',sigma:'sigv',led:'ledv',zone:'zonev',smooth:'smov',hold:'holdv'}[id]).textContent=$(id).value}});
 function post(u,b){return fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):''}).then(function(r){return r.json()})}
 $('save').onclick=function(){var nodes=[];for(var i=0;i<4;i++)nodes.push({x:parseFloat($('nx'+i).value),y:parseFloat($('ny'+i).value)});
- post('/api/config',{W:parseFloat($('W').value),D:parseFloat($('D').value),sens:parseFloat($('sens').value),sigma:parseFloat($('sigma').value),led:parseInt($('led').value),ledPin:parseInt($('ledPin').value),ssid:$('ssid').value,pass:$('pass').value,nodes:nodes}).then(function(r){
+ post('/api/config',{W:parseFloat($('W').value),D:parseFloat($('D').value),sens:parseFloat($('sens').value),zone:parseFloat($('zone').value),smooth:parseFloat($('smooth').value),hold:parseInt($('hold').value),sigma:parseFloat($('sigma').value),led:parseInt($('led').value),ledPin:parseInt($('ledPin').value),ssid:$('ssid').value,pass:$('pass').value,nodes:nodes}).then(function(r){
   alert(r.reboot?'Saved. The hub reboots now - reconnect to the new Wi-Fi.':'Saved.');if(!r.reboot)loadCfg()})};
-$('cal').onclick=function(){if(confirm('Make sure the room is EMPTY (and stay out) for 20 seconds. Start?'))post('/api/calibrate')};
+$('cal').onclick=function(){if(confirm('Make sure the room is EMPTY and stay out of the area for 32 seconds. Start?'))post('/api/calibrate')};
 $('rb').onclick=function(){if(confirm('Reset baseline to defaults?'))post('/api/baseline/reset')};
 $('reboot').onclick=function(){post('/api/reboot')};
 $('fac').onclick=function(){if(confirm('Erase all settings and the baseline?'))post('/api/factory')};
