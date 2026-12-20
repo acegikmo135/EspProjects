@@ -72,6 +72,14 @@ void loop() {
       l.rssi = (int8_t)constrain(o.rssiAvg, -127.0f, 0.0f); l.pps = o.pps;
     }
     esp_now_send(BCAST, (uint8_t*)&s, sizeof(s)); txCount++;
+    FeatPkt fp; fp.magic = WS_MAGIC; fp.type = PKT_FEAT; fp.rxId = 0;
+    for (int i = 0; i < 2; i++) {
+      LinkOut& o = links.t[i].out; LinkFeat& f = fp.l[i];
+      f.txId = i + 1; f.flags = o.haveF ? 1 : 0; f.rssi = (int8_t)constrain(o.wRssi, -127.0f, 0.0f);
+      for (int g = 0; g < WS_NG; g++) { f.gd[g] = (uint8_t)constrain(o.gd[g] * 600.0f, 0.0f, 255.0f); f.gs[g] = (int8_t)constrain(o.gs[g] * 300.0f, -127.0f, 127.0f); }
+      f.csiAct = (uint16_t)constrain(o.wAct * 1000.0f, 0.0f, 65000.0f); f.rssiAct = (uint16_t)constrain(o.wRssiAct * 1000.0f, 0.0f, 65000.0f);
+    }
+    esp_now_send(BCAST, (uint8_t*)&fp, sizeof(fp));
     static uint32_t lastLog = 0;
     if (now - lastLog > 2000) {
       lastLog = now;

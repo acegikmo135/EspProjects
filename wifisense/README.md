@@ -61,6 +61,10 @@ Calibration (v1.1): 32 s, robust statistics (median/MAD/95th percentile) per lin
 detection is disabled until you calibrate, and the baseline slowly follows drift while the room is quiet.
 Detection needs >=4 of the last 8 windows (1.6 s) over threshold on >=2 links (or one very strong link), so single spikes are ignored.
 
+## AI model (record -> train -> upload)
+The hub has a guided **recorder** (AI tab), a NumPy **trainer** (`train/train.py`) and an on-device **neural network**. You record your own room
+(empty / outside / numbered spots), train on a PC, upload `model.bin`, and detection + position then come from the network. See `train/README.md`.
+
 ## Honest limits
 * Expect roughly **1-1.5 m** accuracy at best (synthetic test: ~0.6 m mean error with ideal links), **one person**, a room up to ~5x5 m.
   Presence / movement is far more reliable than exact position. Detection is motion-based: someone standing perfectly still fades out after several seconds.

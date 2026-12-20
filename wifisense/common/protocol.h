@@ -7,7 +7,10 @@
 #define WS_PROBE_HZ       40       // probe frames per second per transmitter
 #define WS_WINDOW_MS      200      // feature window length
 
-enum : uint8_t { PKT_PROBE = 1, PKT_STATS = 2, PKT_STATUS = 3, PKT_LOG = 4 };
+enum : uint8_t { PKT_PROBE = 1, PKT_STATS = 2, PKT_STATUS = 3, PKT_LOG = 4, PKT_FEAT = 5 };
+
+#define WS_NG   13     // subcarrier groups (52 subcarriers / 4)
+#define WS_NF   120    // AI feature vector length: 4 links x (13 dev + 13 signed + 3 scalars) + 4 valid flags
 
 // Node indices (also used by the web UI)
 enum : uint8_t { NODE_TX1 = 0, NODE_TX2 = 1, NODE_RX32 = 2, NODE_HUB = 3, NODE_COUNT = 4 };
@@ -48,6 +51,23 @@ struct StatusPkt {
   uint8_t  calib;     // calibrating
   uint8_t  online;    // bit mask of nodes the hub can hear
 };
+// RX32 -> hub (broadcast) every window: per-window spectral features used for AI training/inference
+struct LinkFeat {
+  uint8_t  txId;
+  uint8_t  flags;      // bit0: features valid (frames heard in this window)
+  int8_t   rssi;       // average RSSI of the window
+  uint8_t  gd[WS_NG];  // mean |amplitude - reference| per subcarrier group, x600
+  int8_t   gs[WS_NG];  // mean signed (amplitude - reference) per group, x300
+  uint16_t csiAct;     // window mean of the per-frame CSI deviation, x1000
+  uint16_t rssiAct;    // window mean |rssi - ema|, x1000
+};
+struct FeatPkt {
+  uint16_t magic;
+  uint8_t  type;       // PKT_FEAT
+  uint8_t  rxId;
+  LinkFeat l[2];
+};
+
 // RX32 -> hub: one line of its serial log (shown on the web page)
 struct LogPkt {
   uint16_t magic;

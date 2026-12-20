@@ -20,8 +20,10 @@
 #include "csi_link.h"
 #include "locate.h"
 #include "detect.h"
+#include "nnmodel.h"
+#include <LittleFS.h>
 
-#define FW_VER "2.1.1"
+#define FW_VER "3.0.0"
 #define CFG_VER 2
 
 extern const uint8_t three_start[]  asm("_binary_web_three_min_js_gz_start");
@@ -55,6 +57,20 @@ FpLoc fp;              // learned positions
 bool fpValid = false;
 det::Detector dt;
 det::CalBuf cb;
+
+// ---------------------------------------------------------------- AI: features, recorder, model
+struct __attribute__((packed)) Row { uint32_t t; int16_t cls; uint16_t rnd; float f[WS_NF]; };
+static_assert(sizeof(Row) == 8 + 4 * WS_NF, "row layout");
+Row* rows = nullptr; uint32_t nRows = 0; const uint32_t MAXROWS = 12000;
+bool recOn = false; int16_t recCls = 0; uint16_t recRnd = 0; uint32_t recUntil = 0;
+float spotX[36], spotY[36]; int nSpotsRec = 0; uint8_t recGrid = 0;
+
+nn::Model model; bool aiEnabled = true, aiUse = false; float aiRad = 0.4f;
+float feat[WS_NF], featS[WS_NF]; bool featInit = false;
+float pS[64]; bool pInit = false; uint8_t aiHist = 0; uint32_t aiHold = 0; bool aiActive = false;
+float aiPE = 1, aiPO = 0, aiPSp = 0;
+FeatPkt remFeat; volatile uint32_t lastFeat = 0;
+String modelWarn;
 
 static const uint8_t L_TX[4] = {0, 1, 0, 1};
 static const uint8_t L_RX[4] = {2, 3, 3, 2};
@@ -131,6 +147,11 @@ void rebuildLocator() {
 
 // ---------------------------------------------------------------- radio
 void onOther(const uint8_t*, const uint8_t* d, int len) {
+  if (len == (int)sizeof(FeatPkt)) {
+    const FeatPkt* fp_ = (const FeatPkt*)d;
+    if (fp_->magic == WS_MAGIC && fp_->type == PKT_FEAT) { memcpy(&remFeat, fp_, sizeof(FeatPkt)); lastFeat = millis(); }
+    return;
+  }
   if (len == (int)sizeof(LogPkt)) {
     const LogPkt* lp = (const LogPkt*)d;
     if (lp->magic == WS_MAGIC && lp->type == PKT_LOG) { char tmp[201]; memcpy(tmp, lp->text, 200); tmp[200] = 0; logAdd(1, tmp); }
@@ -165,6 +186,74 @@ void startRadio() {
 // ---------------------------------------------------------------- processing
 static inline float clampf(float v, float a, float b) { return v < a ? a : (v > b ? b : v); }
 
+// ---- AI feature vector: per link [13 dev, 13 signed, csiAct, rssiAct, rssi] x4, then 4 valid flags
+static void buildFeat(uint32_t now) {
+  memset(feat, 0, sizeof(feat));
+  const LinkOut* lo[4] = {nullptr, &links.t[1].out, &links.t[0].out, nullptr};       // local: link1 = TX2>HUB, link2 = TX1>HUB
+  bool freshR = (now - lastFeat) < 1500 && lastFeat != 0;
+  for (int i = 0; i < 4; i++) {
+    float* f = feat + i * 29;
+    if (lo[i]) {
+      const LinkOut& o = *lo[i];
+      if (!o.alive || !o.haveF) continue;
+      for (int g = 0; g < WS_NG; g++) { f[g] = o.gd[g]; f[WS_NG + g] = o.gs[g]; }
+      f[26] = o.wAct; f[27] = o.wRssiAct; f[28] = o.wRssi; feat[116 + i] = 1;
+    } else if (freshR) {
+      const LinkFeat& r = remFeat.l[i == 0 ? 0 : 1];
+      if (!(r.flags & 1)) continue;
+      for (int g = 0; g < WS_NG; g++) { f[g] = r.gd[g] / 600.0f; f[WS_NG + g] = r.gs[g] / 300.0f; }
+      f[26] = r.csiAct / 1000.0f; f[27] = r.rssiAct / 1000.0f; f[28] = r.rssi; feat[116 + i] = 1;
+    }
+  }
+}
+static void recordRow(uint32_t now) {
+  if (!recOn) return;
+  if (now >= recUntil || !rows || nRows >= MAXROWS) { recOn = false; return; }
+  Row& r = rows[nRows++]; r.t = now; r.cls = recCls; r.rnd = recRnd; memcpy(r.f, feat, sizeof(feat));
+}
+static void makeRecSpots(int g) {
+  float m = fmaxf(0.3f, 0.15f * fminf(cfg.W, cfg.D)); nSpotsRec = 0; recGrid = g;
+  for (int j = 0; j < g; j++) for (int i = 0; i < g; i++) { spotX[nSpotsRec] = m + (cfg.W - 2 * m) * i / (g - 1); spotY[nSpotsRec] = m + (cfg.D - 2 * m) * j / (g - 1); nSpotsRec++; }
+}
+static bool loadModelFile() {
+  modelWarn = ""; model.freeAll();
+  File f = LittleFS.open("/model.bin", "r"); if (!f) return false;
+  size_t n = f.size(); if (n < 64 || n > 200000) { f.close(); return false; }
+  uint8_t* buf = (uint8_t*)malloc(n); if (!buf) { f.close(); return false; }
+  f.read(buf, n); f.close();
+  bool ok = model.load(buf, n); free(buf);
+  if (ok && model.nIn != WS_NF) { model.freeAll(); modelWarn = "model has the wrong number of inputs"; return false; }
+  if (ok) {
+    float md = 9; for (int a = 0; a < model.nSpots; a++) for (int b = a + 1; b < model.nSpots; b++) { float d = hypotf(model.spots[2*a] - model.spots[2*b], model.spots[2*a+1] - model.spots[2*b+1]); if (d < md) md = d; }
+    aiRad = fmaxf(0.25f, 0.7f * md);
+  }
+  return ok;
+}
+static bool aiRun(uint32_t now) {
+  bool sizeOk = model.ok && fabsf(model.W - cfg.W) < 0.06f && fabsf(model.D - cfg.D) < 0.06f;
+  if (model.ok && !sizeOk) modelWarn = "model was trained for a different room size - AI is off"; else if (model.ok) modelWarn = "";
+  aiUse = sizeOk && aiEnabled && !learn.on && !calibOn;
+  if (!aiUse) { pInit = false; featInit = false; aiHist = 0; aiActive = false; return false; }
+  if (!featInit) { memcpy(featS, feat, sizeof(feat)); featInit = true; } else for (int k = 0; k < WS_NF; k++) featS[k] += model.emaA * (feat[k] - featS[k]);
+  float pr[64]; model.forward(featS, pr);
+  if (!pInit) { memcpy(pS, pr, 4 * model.nOut); pInit = true; } else for (int k = 0; k < model.nOut; k++) pS[k] += 0.5f * (pr[k] - pS[k]);
+  aiPE = pS[0]; aiPO = pS[1]; aiPSp = 0; for (int k = 0; k < model.nSpots; k++) aiPSp += pS[2 + k];
+  float thrOn = clampf(0.65f / cfg.sens, 0.25f, 0.92f), pres = 1 - aiPE;
+  bool on = pres >= thrOn; aiHist = (aiHist << 1) | (on ? 1 : 0);
+  if ((aiHist & 3) == 3 || (aiActive && pres >= 0.5f * thrOn)) aiHold = now + (uint32_t)cfg.holdS * 1000;
+  aiActive = now < aiHold;
+  if (!aiActive) { present = nearby = false; havePos = false; conf = 0; return true; }
+  bool inside = aiPSp >= aiPO;
+  if (on && inside) {
+    float sw = 0, sx = 0, sy = 0, wmax = 0;
+    for (int k = 0; k < model.nSpots; k++) { float w = pS[2 + k] * pS[2 + k]; sw += w; sx += w * model.spots[2 * k]; sy += w * model.spots[2 * k + 1]; if (pS[2 + k] > wmax) wmax = pS[2 + k]; }
+    if (sw > 0) { float ox = sx / sw, oy = sy / sw; if (!havePos) { px = ox; py = oy; } else { px += cfg.smooth * (ox - px); py += cfg.smooth * (oy - py); } havePos = true; conf = clampf(wmax / (aiPSp + 1e-6f), 0, 1) * 0.5f + 0.5f * clampf(aiPSp, 0, 1); }
+  }
+  if (!inside) havePos = false;
+  present = inside; nearby = !inside;
+  return true;
+}
+
 void finishCalib() {
   if (det::finishCalibration(cb, base)) saveBase();
   calibOn = false; dt.reset(); inZoneScore = 1;
@@ -196,6 +285,8 @@ void processWindow(uint32_t now) {
   nodeOnline[NODE_TX2] = L[1].alive || L[3].alive;
   nodeOnline[NODE_RX32] = rxAlive;
   nodeOnline[NODE_HUB] = radioOk;
+  buildFeat(now);
+  if (!calibOn) recordRow(now);
 
   float csi[4], rs[4]; bool valid[4], cok[4]; warming = false;
   for (int i = 0; i < 4; i++) {
@@ -229,6 +320,7 @@ void processWindow(uint32_t now) {
     }
   }
 
+  if (aiRun(now)) return;
   if (!dt.active) { present = nearby = false; havePos = false; conf = 0; inZoneScore = 1; loc.reset(); return; }
   if (dt.rawOn || dt.confirmed) {
     float ox = 0, oy = 0, cf = 0; int r;
@@ -286,8 +378,13 @@ String stateJson() {
   d["baseline"] = base.valid; d["calSec"] = (int)(CALIB_MS / 1000);
   d["x"] = px; d["y"] = py; d["conf"] = conf; d["pos"] = present && havePos;
   d["score"] = serialized(String(dt.S, 2)); d["thr"] = serialized(String(dt.thr, 2));
-  d["mode"] = fpValid ? "learned" : "model"; d["fpN"] = fp.n;
+  d["mode"] = aiUse ? "ai" : (fpValid ? "learned" : "model"); d["fpN"] = fp.n;
   d["heap"] = ESP.getFreeHeap(); d["psram"] = ESP.getFreePsram();
+  JsonObject ai = d["ai"].to<JsonObject>();
+  ai["have"] = model.ok; ai["on"] = aiEnabled; ai["use"] = aiUse; ai["warn"] = modelWarn; ai["cls"] = model.nOut;
+  ai["pe"] = serialized(String(aiPE, 2)); ai["po"] = serialized(String(aiPO, 2)); ai["ps"] = serialized(String(aiPSp, 2));
+  JsonObject rc = d["rec"].to<JsonObject>();
+  rc["on"] = recOn; rc["rows"] = nRows; rc["max"] = MAXROWS; rc["cls"] = recCls; rc["g"] = recGrid;
   JsonObject lo = d["learn"].to<JsonObject>();
   lo["on"] = learn.on; lo["rec"] = learn.rec; lo["spot"] = learn.spot; lo["n"] = fp.n;
   lo["sec"] = learn.rec ? (int)((LEARN_MS - (now - learn.t0)) / 1000 + 1) : 0;
@@ -306,10 +403,10 @@ String stateJson() {
   int gw = loc.gw, gh = loc.gh; d["gw"] = gw; d["gh"] = gh;
   if (present && havePos) {
     String h; int n2 = gw * gh; h.reserve(n2);
-    float rad = fpValid ? fmaxf(0.3f, fp.spacing * 0.6f) : 0;
+    bool blob = fpValid || aiUse; float rad = aiUse ? aiRad : (fpValid ? fmaxf(0.3f, fp.spacing * 0.6f) : 0);
     for (int k = 0; k < n2; k++) {
       float v;
-      if (fpValid) { float cx = (k % gw + 0.5f) * loc.c.cell - px, cy = (k / gw + 0.5f) * loc.c.cell - py; v = expf(-(cx * cx + cy * cy) / (2 * rad * rad)); }
+      if (blob) { float cx = (k % gw + 0.5f) * loc.c.cell - px, cy = (k / gw + 0.5f) * loc.c.cell - py; v = expf(-(cx * cx + cy * cy) / (2 * rad * rad)); }
       else v = loc.heat[k];
       int q = (int)(v * 15.0f + 0.5f); h += "0123456789abcdef"[q < 0 ? 0 : (q > 15 ? 15 : q)];
     }
@@ -372,6 +469,46 @@ void setupWeb() {
     if (radio) { needReboot = true; rebootAt = millis() + 1500; }
     server.send(200, "application/json", String("{\"ok\":true,\"reboot\":") + (radio ? "true" : "false") + "}");
   });
+  server.on("/api/rec/begin", HTTP_POST, []() {
+    JsonDocument d; deserializeJson(d, server.arg("plain")); int g = d["g"] | 5; g = g < 3 ? 3 : (g > 6 ? 6 : g);
+    if (nRows > 0 && recGrid && recGrid != g) { server.send(200, "application/json", "{\"ok\":false,\"err\":\"Clear the dataset first (the grid size changed)\"}"); return; }
+    if (!rows) { server.send(200, "application/json", "{\"ok\":false,\"err\":\"No PSRAM for the dataset\"}"); return; }
+    makeRecSpots(g);
+    String o = "{\"ok\":true,\"spots\":["; for (int k = 0; k < nSpotsRec; k++) { if (k) o += ","; o += "{\"x\":" + String(spotX[k], 3) + ",\"y\":" + String(spotY[k], 3) + "}"; } o += "]}";
+    server.send(200, "application/json", o);
+  });
+  server.on("/api/rec/start", HTTP_POST, []() {
+    JsonDocument d; deserializeJson(d, server.arg("plain"));
+    if (!recGrid || calibOn || learn.on) { server.send(200, "application/json", "{\"ok\":false}"); return; }
+    recCls = d["cls"] | 0; recRnd = d["round"] | 0; uint32_t ms = d["ms"] | 12000; recUntil = millis() + ms; recOn = true; ok200();
+  });
+  server.on("/api/rec/stop", HTTP_POST, []() { recOn = false; ok200(); });
+  server.on("/api/rec/clear", HTTP_POST, []() { recOn = false; nRows = 0; recGrid = 0; ok200(); });
+  server.on("/api/dataset.bin", HTTP_GET, []() {
+    String m = "{\"W\":" + String(cfg.W, 3) + ",\"D\":" + String(cfg.D, 3) + ",\"ema\":0.4,\"nodes\":[";
+    for (int i = 0; i < 4; i++) { if (i) m += ","; m += "[" + String(cfg.nx[i], 3) + "," + String(cfg.ny[i], 3) + "]"; }
+    m += "],\"classes\":[{\"id\":0,\"name\":\"empty\"},{\"id\":1,\"name\":\"outside\"}";
+    for (int k = 0; k < nSpotsRec; k++) m += ",{\"id\":" + String(2 + k) + ",\"name\":\"spot" + String(k) + "\",\"x\":" + String(spotX[k], 3) + ",\"y\":" + String(spotY[k], 3) + "}";
+    m += "]}";
+    uint32_t hdr[4]; uint16_t ver = 1, nf = WS_NF; memcpy(hdr, "WSD1", 4);
+    uint8_t h[16]; memcpy(h, "WSD1", 4); memcpy(h + 4, &ver, 2); memcpy(h + 6, &nf, 2); uint32_t nr = nRows, ml = m.length(); memcpy(h + 8, &nr, 4); memcpy(h + 12, &ml, 4);
+    server.setContentLength(16 + ml + (size_t)nRows * sizeof(Row));
+    server.sendHeader("Content-Disposition", "attachment; filename=wifisense-dataset.bin");
+    server.send(200, "application/octet-stream", "");
+    server.sendContent((const char*)h, 16); server.sendContent(m.c_str(), ml);
+    for (uint32_t i = 0; i < nRows;) { uint32_t n = min<uint32_t>(8, nRows - i); server.sendContent((const char*)(rows + i), n * sizeof(Row)); i += n; }
+  });
+  server.on("/api/model", HTTP_POST, []() {
+    bool ok = loadModelFile(); pInit = false; featInit = false;
+    server.send(200, "application/json", String("{\"ok\":") + (ok ? "true" : "false") + ",\"cls\":" + model.nOut + ",\"warn\":\"" + modelWarn + "\"}");
+  }, []() {
+    static File f; HTTPUpload& u = server.upload();
+    if (u.status == UPLOAD_FILE_START) { f = LittleFS.open("/model.bin", "w"); }
+    else if (u.status == UPLOAD_FILE_WRITE) { if (f) f.write(u.buf, u.currentSize); }
+    else if (u.status == UPLOAD_FILE_END) { if (f) f.close(); }
+  });
+  server.on("/api/model/clear", HTTP_POST, []() { LittleFS.remove("/model.bin"); model.freeAll(); aiUse = false; ok200(); });
+  server.on("/api/ai", HTTP_POST, []() { JsonDocument d; deserializeJson(d, server.arg("plain")); aiEnabled = d["on"] | true; pref.begin("sense", false); pref.putBool("ai", aiEnabled); pref.end(); ok200(); });
   server.on("/api/preset", HTTP_POST, []() { presetMyRoom(); fpValid = false; fp.n = 0; saveFp(); saveCfg(); rebuildLocator(); ok200(); });
   server.on("/api/calibrate", HTTP_POST, []() { startCalib(); ok200(); });
   server.on("/api/calibrate/cancel", HTTP_POST, []() { calibOn = false; ok200(); });
@@ -406,6 +543,10 @@ void setup() {
   Serial.begin(115200);
   loadCfg();
   ledWrite(0, 0, 255);
+  if (psramFound()) rows = (Row*)ps_malloc((size_t)MAXROWS * sizeof(Row));
+  LittleFS.begin(true, "/littlefs", 10, "spiffs");
+  loadModelFile();
+  pref.begin("sense", true); aiEnabled = pref.getBool("ai", true); pref.end();
   startRadio();
   rebuildLocator();
   setupWeb();

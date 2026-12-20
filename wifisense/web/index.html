@@ -44,7 +44,7 @@ input[type=range]{width:100%}
 <div class="top"><div class="brand">&#128246; WiFi Sense</div><div id="st" class="pill">connecting&hellip;</div><div class="sp"></div>
 <button class="pill" id="tp" style="color:var(--tx);cursor:pointer">Top view</button><button class="pill" id="pt" style="color:var(--tx);cursor:pointer">Panel</button></div>
 <div class="panel" id="panel">
- <div class="tabs"><button data-t="live" class="on">Live</button><button data-t="links">Links</button><button data-t="log">Log</button><button data-t="set">Settings</button></div>
+ <div class="tabs"><button data-t="live" class="on">Live</button><button data-t="links">Links</button><button data-t="ai">AI</button><button data-t="log">Log</button><button data-t="set">Settings</button></div>
  <div class="body">
   <div class="sec on" id="live">
    <h4>Person</h4><div class="big" id="pos">&mdash;</div><div class="small" id="posd">no one detected</div>
@@ -60,6 +60,28 @@ input[type=range]{width:100%}
    <div class="row"><span>Firmware</span><span id="ver">&mdash;</span></div>
   </div>
   <div class="sec" id="links"><div id="lklist"></div><p class="small">Bars show how far each link is from its empty-room baseline (z-score). Source <b>CSI</b> = subcarrier amplitude, <b>RSSI</b> = signal strength fallback.</p></div>
+  <div class="sec" id="ai">
+   <h4>Status</h4>
+   <div class="row"><span>AI model</span><span id="aiHave">&mdash;</span></div>
+   <div class="row"><span>Dataset in hub memory</span><span id="aiRows">&mdash;</span></div>
+   <p class="small" id="aiWarn" style="color:var(--warn)"></p>
+   <h4>1. Record training data</h4>
+   <p class="small">Calibrate first, then press Start. The page tells you (and <b>speaks</b>) what to do: <b>empty</b> (leave the area), <b>outside</b> (walk around outside the boards, the way people normally move nearby) and then every numbered spot (<b>shuffle slowly within 40 cm of it</b>). One round takes about 6 minutes. Record <b>at least 3 rounds</b>, ideally on different days or at different times - the last round is used as a fair test. <b>Keep this page open and the phone awake.</b> Download the dataset before you reboot the hub (it lives in RAM).</p>
+   <div class="g2"><div><label>Grid</label><select id="rgrid" style="width:100%;padding:9px;border-radius:10px;background:rgba(0,0,0,.3);color:var(--tx);border:1px solid var(--line)"><option value="4">4 x 4 spots</option><option value="5" selected>5 x 5 spots</option></select></div><div><label>Rounds now</label><input type="number" id="rrounds" value="1" min="1" max="6"></div></div>
+   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rvoice" checked> Voice prompts</label>
+   <button class="btn" id="rstart">Start guided recording</button>
+   <button class="btn r" id="rstop" style="display:none">Stop recording</button>
+   <div id="rinfo" style="display:none;margin:8px 0;padding:12px;border-radius:12px;background:rgba(255,255,255,.07);font-size:15px"></div>
+   <div class="g2"><a class="btn g" id="rdl" href="/api/dataset.bin" download="wifisense-dataset.bin" style="text-align:center;text-decoration:none;color:#fff">Download dataset</a><button class="btn g" id="rclr">Clear dataset</button></div>
+   <h4>2. Train on your PC</h4>
+   <p class="small">Install Python + NumPy once (<b>pip install numpy</b>), then in the <b>wifisense/train</b> folder run (several dataset files can be given):</p>
+   <pre style="font:12px ui-monospace,Consolas,monospace;white-space:pre-wrap;background:rgba(0,0,0,.35);padding:10px;border-radius:10px">python train.py wifisense-dataset.bin -o model.bin</pre>
+   <p class="small">It prints a <b>validation</b> report on the last round (accuracy and metres of error). If that number is bad, record more rounds - do not trust the training number.</p>
+   <h4>3. Upload the model</h4>
+   <input type="file" id="mfile" accept=".bin"><button class="btn g" id="mup">Upload model.bin</button>
+   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="aion"> Use the AI model for detection and position</label>
+   <button class="btn g" id="mclr">Remove model</button>
+  </div>
   <div class="sec" id="log">
    <div class="g2"><button class="btn g" id="lcp">Copy log</button><button class="btn g" id="lclr2">Clear</button></div>
    <pre id="logt" style="font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all;margin:6px 0;color:#b8c4d8"></pre>
@@ -208,15 +230,16 @@ function apply(){
  $('pos').textContent=S.pos?('x '+S.x.toFixed(2)+'  y '+S.y.toFixed(2)+' m'):(S.present?'detected':'—');
  $('posd').textContent=S.pos?('confidence '+Math.round(S.conf*100)+'%'):(S.present?'detected, position unclear':(S.nearby?'movement near the area but not inside it':(S.baseline?'no one detected':'press Calibrate in Settings first')));
  var mx=Math.max(parseFloat(S.thr)*1.6,parseFloat(S.score)*1.1,1);$('sc').textContent=S.score+' / '+S.thr;$('scbar').style.width=Math.min(100,S.score/mx*100)+'%';$('scbar').style.background=S.score>=S.thr?'var(--bad)':'var(--ok)';$('scthr').style.left=(S.thr/mx*100)+'%';
- $('mode').textContent=S.mode=='learned'?('Positions: learned from your room ('+S.fpN+' spots)'):'Positions: geometric estimate - run "Learn positions" in Settings for much better accuracy';
+ $('mode').textContent=S.mode=='ai'?'Detection + position: AI model trained on your room':S.mode=='learned'?('Positions: learned from your room ('+S.fpN+' spots)'):'Positions: geometric estimate - run "Learn positions" in Settings for much better accuracy';
  $('confbar').style.width=(S.pos?S.conf*100:0)+'%';
  $('nodes').innerHTML=S.nodes.map(function(n){return '<div class="row"><span><i class="dot'+(n.on?' on':'')+'"></i>'+n.name+'</span><span>'+(n.on?'online':'offline')+'</span></div>'}).join('');
  $('bl').textContent=S.baseline?'calibrated':'NOT calibrated';
  $('mem').textContent=Math.round(S.heap/1024)+' / '+Math.round(S.psram/1024)+' KB';$('ver').textContent=S.ver;
  var html='';for(var i=0;i<S.links.length;i++){var l=S.links[i];var WHY=['','no signal from this link','warming up','TOO FEW FRAMES ('+'link too weak / too slow)','no baseline - this link was too weak during calibration; fix placement and recalibrate'];var QN=['baseline good','baseline noisy','baseline unstable - redo','no baseline'],QC=['var(--ok)','var(--warn)','var(--bad)','var(--dim)'];html+='<div class="lk"><div class="h"><span>'+NODE_SHORT[l.a]+' &rarr; '+NODE_SHORT[l.b]+'</span><span>'+(l.on?('z '+l.z.toFixed(1)+' &middot; '+(l.csi?'CSI':'RSSI')+' &middot; '+l.rssi+' dBm &middot; '+l.pps+'/s'+(l.warm?'':' &middot; warming')):'<span style="color:var(--bad)">no signal</span>')+'</span></div><div class="bar"><i style="width:'+Math.min(100,l.z/8*100)+'%;background:#'+('000000'+zcol(l.z).toString(16)).slice(-6)+'"></i></div><div class="small" style="color:'+QC[l.q]+'">'+QN[l.q]+(l.why?('<br>'+WHY[l.why]+' &middot; '):'')+(l.q<3?' (mean '+l.mu+', noise '+l.sd+') now csi '+l.ca+' rssi '+l.ra:'')+'</div></div>'}
  $('lklist').innerHTML=html;
- var Ln=S.learn;$('lrn').style.display=Ln.on?'block':'none';$('lrec').style.display=(Ln.on&&!Ln.rec)?'block':'none';$('lcan').style.display=Ln.on?'block':'none';
- if(Ln.on){var k=Ln.spot;$('lrn').innerHTML=Ln.rec?('<b>Recording spot '+(k+1)+' of '+Ln.n+'</b> - keep moving slowly around it... '+Ln.sec+' s'):('<b>Spot '+(k+1)+' of '+Ln.n+'</b>: stand at x '+Ln.xs[k].toFixed(2)+' m, y '+Ln.ys[k].toFixed(2)+' m (shown as the white marker on the floor plan), then press Record.');drawSpots(Ln)}else drawSpots(null);
+ if(S.ai){$('aiHave').textContent=S.ai.have?('loaded, '+S.ai.cls+' classes'+(S.ai.use?' - ACTIVE':'')):'none';$('aiWarn').textContent=S.ai.warn||'';if(document.activeElement!==$('aion'))$('aion').checked=S.ai.on;$('aiRows').textContent=S.rec.rows+' / '+S.rec.max+' windows'+(S.rec.on?' (recording)':'')}
+var Ln=S.learn;$('lrn').style.display=Ln.on?'block':'none';$('lrec').style.display=(Ln.on&&!Ln.rec)?'block':'none';$('lcan').style.display=Ln.on?'block':'none';
+ if(Ln.on){var k=Ln.spot;$('lrn').innerHTML=Ln.rec?('<b>Recording spot '+(k+1)+' of '+Ln.n+'</b> - keep moving slowly around it... '+Ln.sec+' s'):('<b>Spot '+(k+1)+' of '+Ln.n+'</b>: stand at x '+Ln.xs[k].toFixed(2)+' m, y '+Ln.ys[k].toFixed(2)+' m (shown as the white marker on the floor plan), then press Record.');drawSpots(Ln)}else if(!rec.run)drawSpots(null);
  if(S.calib){$('calbar').style.display='block';$('calfill').style.width=S.prog+'%'}else $('calbar').style.display='none';
  if(cfg&&heatM){drawHeat($('sHeat').checked?S.heat:null);
   for(var k=0;k<4&&k<S.links.length;k++){var l=S.links[k],c=l.on?zcol(l.z):0x555555;linkL[k].material.color.setHex(c);linkL[k].material.opacity=l.on?.9:.25;
@@ -249,6 +272,42 @@ $('reboot').onclick=function(){post('/api/reboot')};
 $('fac').onclick=function(){if(confirm('Erase all settings and the baseline?'))post('/api/factory')};
 $('upl').onclick=function(){var f=$('fw').files[0];if(!f){alert('Choose hub-ota.bin first');return}var fd=new FormData();fd.append('fw',f);
  fetch('/update',{method:'POST',body:fd}).then(function(r){return r.json()}).then(function(r){alert(r.ok?'Updated - hub is rebooting.':'Update failed')}).catch(function(){alert('Hub is rebooting...')})};
+// ---------- AI recording wizard
+var rec={run:false,stop:false};
+function speak(t){if($('rvoice').checked&&window.speechSynthesis){try{speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(t);u.rate=1.0;speechSynthesis.speak(u)}catch(e){}}}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
+function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t}return a}
+async function countdown(txt,ms){var end=Date.now()+ms;while(Date.now()<end&&!rec.stop){$('rinfo').innerHTML=txt+' <b>'+Math.ceil((end-Date.now())/1000)+' s</b>';await sleep(200)}}
+async function recStep(round,cls,say,html,prep,ms){
+ if(rec.stop)return;speak(say);await countdown(html+'<br><span class="small">get ready...</span>',prep*1000);if(rec.stop)return;
+ await post('/api/rec/start',{cls:cls,round:round,ms:ms});speak('go');
+ await countdown('<span style="color:var(--bad)">&#9679; RECORDING</span> '+html,ms);await post('/api/rec/stop')}
+async function runSession(){
+ var g=parseInt($('rgrid').value),rounds=parseInt($('rrounds').value)||1;
+ var r=await post('/api/rec/begin',{g:g});if(!r.ok){alert(r.err||'failed');return}
+ rec.run=true;rec.stop=false;$('rstart').style.display='none';$('rstop').style.display='block';$('rinfo').style.display='block';
+ var xs=r.spots.map(function(s){return s.x}),ys=r.spots.map(function(s){return s.y});
+ var base=(S&&S.rec)?Math.floor(S.rows/1):0;var round0=parseInt(localStorage.getItem('wsRound')||'0');
+ for(var q=0;q<rounds&&!rec.stop;q++){var round=round0+q;localStorage.setItem('wsRound',String(round+1));
+  var tag='Round '+(q+1)+'/'+rounds+' - ';
+  drawSpots(null);
+  await recStep(round,0,'Leave the area and stay out. Recording the empty room.',tag+'<b>EMPTY</b>: leave the area, stay out',8,20000);
+  await recStep(round,1,'Now walk around outside the boards, the way people normally move nearby.',tag+'<b>OUTSIDE</b>: walk around outside the area',6,25000);
+  var order=shuffle(xs.map(function(_,i){return i}));
+  for(var k=0;k<order.length&&!rec.stop;k++){var i=order[k];
+   drawSpots({xs:xs,ys:ys,spot:i,rec:true});
+   var spoken='Spot '+(i+1)+'. '+(Math.round(xs[i]*100)/100)+' metres across, '+(Math.round(ys[i]*100)/100)+' down.';
+   await recStep(round,2+i,spoken,tag+'spot '+(k+1)+'/'+order.length+': stand on <b>spot '+(i+1)+'</b> (x '+xs[i].toFixed(2)+', y '+ys[i].toFixed(2)+' m), shuffle slowly',5,12000)}
+ }
+ drawSpots(null);rec.run=false;$('rstart').style.display='block';$('rstop').style.display='none';
+ $('rinfo').innerHTML=rec.stop?'Stopped.':'<b>Done.</b> Press Download dataset.';speak(rec.stop?'Stopped':'Recording finished')}
+$('rstart').onclick=function(){if(!S||!S.baseline){alert('Calibrate the empty room first.');return}runSession()};
+$('rstop').onclick=function(){rec.stop=true;post('/api/rec/stop')};
+$('rclr').onclick=function(){if(confirm('Delete the dataset stored in the hub?')){localStorage.setItem('wsRound','0');post('/api/rec/clear')}};
+$('mup').onclick=function(){var f=$('mfile').files[0];if(!f){alert('Choose model.bin first');return}var fd=new FormData();fd.append('m',f);
+ fetch('/api/model',{method:'POST',body:fd}).then(function(r){return r.json()}).then(function(r){alert(r.ok?'Model loaded ('+r.cls+' classes).':'Model rejected: '+(r.warn||'bad file'))})};
+$('mclr').onclick=function(){if(confirm('Remove the model?'))post('/api/model/clear')};
+$('aion').onchange=function(){post('/api/ai',{on:$('aion').checked})};
 var logSeq=0,logLines=[];
 function pollLog(){if(!$('log').classList.contains('on')){setTimeout(pollLog,800);return}
  fetch('/api/log?since='+logSeq,{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){

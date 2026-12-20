@@ -7,7 +7,9 @@
 #include <math.h>
 #include "protocol.h"
 
-struct LinkOut { bool csiOk, haveR; float csiAct, rssiAct, rssiAvg; uint8_t pps, cps; bool alive; bool warm; };
+struct LinkOut { bool csiOk, haveR; float csiAct, rssiAct, rssiAvg; uint8_t pps, cps; bool alive; bool warm;
+  // raw per-window features for AI (not smoothed)
+  bool haveF; float gd[WS_NG], gs[WS_NG], wAct, wRssiAct, wRssi; };
 
 class CsiLinks {
 public:
@@ -17,6 +19,7 @@ public:
     float ema[64]; bool emaInit; uint32_t emaN; uint32_t nTotal;
     float dAcc; uint16_t dN;
     float rEma; bool rInit; float rDevAcc; float rSum; uint16_t rN;
+    float gDevAcc[WS_NG], gSigAcc[WS_NG];          // per-window group accumulators
     float dAccS, dNS, rDevS, rNS, rSumS;          // exponentially decayed sums (~0.5 s memory)
     uint32_t lastSeen;
     LinkOut out;
@@ -49,14 +52,19 @@ public:
     const float DECAY = 0.65f;
     for (int i = 0; i < NTX; i++) {
       T& x = t[i];
-      uint16_t dN, rN; float dAcc, rDev, rSum;
+      uint16_t dN, rN; float dAcc, rDev, rSum, gd[WS_NG], gs[WS_NG];
       portENTER_CRITICAL(&mux);
       dN = x.dN; dAcc = x.dAcc; rN = x.rN; rDev = x.rDevAcc; rSum = x.rSum;
+      memcpy(gd, x.gDevAcc, sizeof(gd)); memcpy(gs, x.gSigAcc, sizeof(gs));
       x.dN = 0; x.dAcc = 0; x.rN = 0; x.rDevAcc = 0; x.rSum = 0;
+      memset(x.gDevAcc, 0, sizeof(x.gDevAcc)); memset(x.gSigAcc, 0, sizeof(x.gSigAcc));
       portEXIT_CRITICAL(&mux);
       x.dAccS = x.dAccS * DECAY + dAcc; x.dNS = x.dNS * DECAY + dN;
       x.rDevS = x.rDevS * DECAY + rDev; x.rNS = x.rNS * DECAY + rN; x.rSumS = x.rSumS * DECAY + rSum;
       LinkOut& o = x.out;
+      o.haveF = dN > 0;
+      for (int g = 0; g < WS_NG; g++) { o.gd[g] = dN ? gd[g] / (dN * 4.0f) : 0; o.gs[g] = dN ? gs[g] / (dN * 4.0f) : 0; }
+      o.wAct = dN ? dAcc / dN : 0; o.wRssiAct = rN ? rDev / rN : 0; o.wRssi = rN ? rSum / rN : 0;
       o.alive = x.known && (now - x.lastSeen < 2000);
       o.warm = x.nTotal >= 120 && (x.emaN >= 120 || x.emaN < 5);     // ~3 s of frames: references have settled
       o.csiOk = x.dNS >= 3.0f;
@@ -123,11 +131,13 @@ private:
     }
     if (m < 1e-3f) return;
     m /= n;
-    float d = 0;
+    float d = 0, ld[WS_NG], ls[WS_NG]; memset(ld, 0, sizeof(ld)); memset(ls, 0, sizeof(ls));
     for (int k = 6; k <= 58; k++) {
       if (k == 32) continue;
       float v = a[k] / m;
       if (!x.emaInit) x.ema[k] = v;
+      float dv = v - x.ema[k]; int g = (k < 32 ? k - 6 : k - 7) / 4;
+      ld[g] += fabsf(dv); ls[g] += dv;
       d += fabsf(v - x.ema[k]);
       x.ema[k] += fmaxf(0.004f, 1.0f / (x.emaN + 2)) * (v - x.ema[k]);   // running mean while warming up, then ~6 s reference
     }
@@ -135,6 +145,7 @@ private:
     d /= n;
     portENTER_CRITICAL_ISR(&s->mux);
     x.dAcc += d; x.dN++;
+    for (int g = 0; g < WS_NG; g++) { x.gDevAcc[g] += ld[g]; x.gSigAcc[g] += ls[g]; }
     portEXIT_CRITICAL_ISR(&s->mux);
     s->lastCsiMs = millis(); s->csiTotal++;
   }
