@@ -6,20 +6,20 @@ The ESP32-S3 (hub) fuses the 4 links, estimates where the disturbance is, and se
 
 | Board | Role | Firmware | LED |
 |---|---|---|---|
-| ESP8266 #1 | TX1 - transmitter at corner A | `wifisense-tx1-esp8266.bin` | onboard GPIO2 |
-| ESP8266 #2 | TX2 - transmitter at corner B | `wifisense-tx2-esp8266.bin` | onboard GPIO2 |
-| ESP32 Dev Module | RX - CSI receiver at corner C (opposite TX1) | `wifisense-rx-esp32-merged.bin` | onboard GPIO2 |
-| ESP32-S3 N16R8 | HUB - receiver at corner D (opposite TX2), AP, web UI | `wifisense-hub-s3-merged.bin` | RGB LED GPIO48 |
+| ESP8266 #1 | TX1 - transmitter at corner A | `wifisense-tx1-esp8266-v1.0.0.bin` | onboard GPIO2 |
+| ESP8266 #2 | TX2 - transmitter at corner B | `wifisense-tx2-esp8266-v1.0.0.bin` | onboard GPIO2 |
+| ESP32 Dev Module | RX - CSI receiver at corner C (opposite TX1) | `wifisense-rx-esp32-v3.0.0-merged.bin` | onboard GPIO2 |
+| ESP32-S3 N16R8 | HUB - receiver at corner D (opposite TX2), AP, web UI | `wifisense-hub-s3-v3.0.1-merged.bin` | RGB LED GPIO48 |
 
 ## Flash
 
 ```bash
-python -m esptool --chip esp32s3 --port COMx --baud 921600 write_flash -z 0x0 release/wifisense-hub-s3-merged.bin
-python -m esptool --chip esp32   --port COMx --baud 921600 write_flash -z 0x0 release/wifisense-rx-esp32-merged.bin
-python -m esptool --chip esp8266 --port COMx --baud 460800 write_flash 0x0 release/wifisense-tx1-esp8266.bin
-python -m esptool --chip esp8266 --port COMx --baud 460800 write_flash 0x0 release/wifisense-tx2-esp8266.bin
+python -m esptool --chip esp32s3 --baud 921600 write_flash -z 0x0 release/wifisense-hub-s3-v3.0.1-merged.bin
+python -m esptool --chip esp32   --baud 921600 write_flash -z 0x0 release/wifisense-rx-esp32-v3.0.0-merged.bin
+python -m esptool --chip esp8266 --baud 460800 write_flash 0x0 release/wifisense-tx1-esp8266-v1.0.0.bin
+python -m esptool --chip esp8266 --baud 460800 write_flash 0x0 release/wifisense-tx2-esp8266-v1.0.0.bin
 ```
-Later hub updates can be uploaded from the web UI (Settings -> `wifisense-hub-ota.bin`).
+Later hub updates can be uploaded from the web UI (Settings -> `wifisense-hub-s3-v3.0.1-ota.bin`).
 
 ## Place (seen from above)
 ```
