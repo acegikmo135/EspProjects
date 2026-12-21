@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1000" viewBox="0 0 1500 1000" font-family="Segoe UI,Arial,sans-serif">
+<defs><marker id="ar" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="7" refY="7" orient="auto-start-reverse"><path d="M1,2 L12,7 L1,12 z" fill="#9aa7c0"/></marker></defs>
+<rect width="1500" height="1000" fill="#0f1420"/>
+<text x="40" y="54" fill="#fff" font-size="30" font-weight="700">WiFi Sense - how to place the 4 boards</text>
+<text x="40" y="84" fill="#9aa7c0" font-size="17">Same height, same way up, one in each corner. Distances are board centre to board centre, not wall to wall.</text>
+<text x="40" y="140" fill="#fff" font-size="22" font-weight="600">1. TOP VIEW (looking down from the ceiling)</text>
+<rect x="85" y="260" width="550" height="540" fill="#161d2e" stroke="#33405e" stroke-width="3" rx="6"/>
+<text x="68" y="530.0" fill="#9aa7c0" font-size="15" text-anchor="middle" transform="rotate(-90 68 530.0)">LEFT WALL</text>
+<text x="652" y="530.0" fill="#9aa7c0" font-size="15" text-anchor="middle" transform="rotate(90 652 530.0)">RIGHT WALL</text>
+<line x1="130" y1="760" x2="130" y2="300" stroke="#3b4a78" stroke-width="3" stroke-dasharray="9 7"/>
+<line x1="590" y1="760" x2="590" y2="300" stroke="#3b4a78" stroke-width="3" stroke-dasharray="9 7"/>
+<line x1="130" y1="760" x2="590" y2="300" stroke="#6c7cff" stroke-width="5" />
+<line x1="590" y1="760" x2="130" y2="300" stroke="#6c7cff" stroke-width="5" />
+<circle cx="360.0" cy="530.0" r="9" fill="#fff"/>
+<line x1="130" y1="278" x2="590" y2="278" stroke="#9aa7c0" stroke-width="2" marker-start="url(#ar)" marker-end="url(#ar)"/>
+<text x="360.0" y="272" fill="#fff" font-size="16" text-anchor="middle">233 cm</text>
+<line x1="618" y1="300" x2="618" y2="760" stroke="#9aa7c0" stroke-width="2" marker-start="url(#ar)" marker-end="url(#ar)"/>
+<g transform="translate(130,300) rotate(135.0)"><rect x="-26" y="-5" width="52" height="10" rx="2" fill="#ff5c5c" stroke="#000" stroke-width="1.5"/></g>
+<g transform="translate(590,300) rotate(225.0)"><rect x="-26" y="-5" width="52" height="10" rx="2" fill="#4ddcff" stroke="#000" stroke-width="1.5"/></g>
+<g transform="translate(130,760) rotate(45.0)"><rect x="-26" y="-5" width="52" height="10" rx="2" fill="#ffc83d" stroke="#000" stroke-width="1.5"/></g>
+<g transform="translate(590,760) rotate(-45.0)"><rect x="-26" y="-5" width="52" height="10" rx="2" fill="#7dff9b" stroke="#000" stroke-width="1.5"/></g>
+<text x="90" y="208" fill="#ff5c5c" font-size="19" font-weight="700" text-anchor="start">HUB  (ESP32-S3)</text>
+<text x="90" y="230" fill="#cbd5ea" font-size="15" text-anchor="start">top-left  |  x 0, y 0</text>
+<text x="630" y="208" fill="#4ddcff" font-size="19" font-weight="700" text-anchor="end">RX  (ESP32 dev)</text>
+<text x="630" y="230" fill="#cbd5ea" font-size="15" text-anchor="end">top-right  |  x 233, y 0</text>
+<text x="90" y="830" fill="#ffc83d" font-size="19" font-weight="700" text-anchor="start">TX1  (bare ESP-12E)</text>
+<text x="90" y="852" fill="#cbd5ea" font-size="15" text-anchor="start">bottom-left  |  x 0, y 233</text>
+<text x="630" y="830" fill="#7dff9b" font-size="19" font-weight="700" text-anchor="end">TX2  (NodeMCU)</text>
+<text x="630" y="852" fill="#cbd5ea" font-size="15" text-anchor="end">bottom-right  |  x 233, y 233</text>
+<text x="40" y="895" fill="#9aa7c0" font-size="15">Thick bar = the board seen edge-on from above; its flat face points at the room centre (white dot).</text>
+<text x="40" y="918" fill="#9aa7c0" font-size="15">Solid blue lines = the two 330 cm diagonal links. Dashed = the two side links. All 4 links are used.</text>
+<text x="40" y="941" fill="#9aa7c0" font-size="15">If your room is not square, measure the sides and enter width and depth in Settings.</text>
+<text x="880" y="140" fill="#fff" font-size="22" font-weight="600">2. EVERY BOARD (seen from the room centre)</text>
+<rect x="948" y="210" width="14" height="650" fill="#4a5470"/>
+<text x="930" y="530" fill="#9aa7c0" font-size="15" text-anchor="middle" transform="rotate(-90 930 530)">WALL</text>
+<rect x="1010" y="320" width="130" height="330" rx="8" fill="#14213d" stroke="#6c7cff" stroke-width="3"/>
+<rect x="1035" y="238" width="80" height="90" fill="#1d2a4d" stroke="#6c7cff" stroke-width="2"/>
+<polyline points="1042,248 1108,258 1042,268 1108,278 1042,288 1108,298 1042,308 1108,318" fill="none" stroke="#ffc83d" stroke-width="3"/>
+<text x="1075" y="196" fill="#ffc83d" font-size="18" font-weight="700" text-anchor="middle">ANTENNA END = UP</text>
+<line x1="1075" y1="204" x2="1075" y2="232" stroke="#ffc83d" stroke-width="3" marker-end="url(#ar)"/>
+<rect x="1050" y="350" width="50" height="60" fill="#2b3a66"/><text x="1075" y="386" fill="#cbd5ea" font-size="14" text-anchor="middle">chip</text>
+<rect x="1055" y="630" width="40" height="28" fill="#aab6ff" stroke="#fff" stroke-width="2"/>
+<line x1="1075" y1="658" x2="1075" y2="750" stroke="#ddd" stroke-width="7"/>
+<text x="1075" y="782" fill="#aab6ff" font-size="18" font-weight="700" text-anchor="middle">USB END = DOWN</text>
+<text x="1075" y="804" fill="#aab6ff" font-size="15" text-anchor="middle">(cable hangs down)</text>
+<line x1="962" y1="480" x2="1010" y2="480" stroke="#9aa7c0" stroke-width="2" marker-start="url(#ar)" marker-end="url(#ar)"/>
+<text x="986" y="468" fill="#fff" font-size="13" text-anchor="middle">10-20</text><text x="986" y="508" fill="#fff" font-size="13" text-anchor="middle">cm</text>
+<rect x="948" y="860" width="470" height="10" fill="#4a5470"/><text x="1410" y="890" fill="#9aa7c0" font-size="15" text-anchor="end">FLOOR</text>
+<line x1="1140" y1="485" x2="1215" y2="485" stroke="#7dff9b" stroke-width="2" stroke-dasharray="4 5"/>
+<line x1="1205" y1="860" x2="1205" y2="485" stroke="#7dff9b" stroke-width="3" marker-end="url(#ar)" marker-start="url(#ar)"/>
+<text x="1220" y="680" fill="#7dff9b" font-size="18" font-weight="700">about</text><text x="1220" y="703" fill="#7dff9b" font-size="20" font-weight="700">100 cm</text><text x="1220" y="726" fill="#7dff9b" font-size="15">same on</text><text x="1220" y="746" fill="#7dff9b" font-size="15">all 4 boards</text>
+<rect x="1260" y="170" width="215" height="330" rx="10" fill="#161d2e" stroke="#33405e"/>
+<text x="1276" y="202" fill="#7dff9b" font-size="18" font-weight="700">DO</text>
+<text x="1276" y="228" fill="#cbd5ea" font-size="15">+ Stand it upright</text>
+<text x="1276" y="252" fill="#cbd5ea" font-size="15">+ Antenna end up</text>
+<text x="1276" y="276" fill="#cbd5ea" font-size="15">+ Flat face to room centre</text>
+<text x="1276" y="300" fill="#cbd5ea" font-size="15">+ 10-20 cm from the wall</text>
+<text x="1276" y="324" fill="#cbd5ea" font-size="15">+ Same height on all 4</text>
+<text x="1276" y="348" fill="#cbd5ea" font-size="15">+ Fixed spot, never moved</text>
+<text x="1276" y="388" fill="#ff5c5c" font-size="18" font-weight="700">DON'T</text>
+<text x="1276" y="414" fill="#cbd5ea" font-size="15">x Lie it flat on a table</text>
+<text x="1276" y="438" fill="#cbd5ea" font-size="15">x Put it beside metal</text>
+<text x="1276" y="462" fill="#cbd5ea" font-size="15">x Point antenna at wall</text>
+<text x="1276" y="486" fill="#cbd5ea" font-size="15">x Mix heights or ways up</text>
+<text x="880" y="930" fill="#cbd5ea" font-size="16" font-weight="600">Where is the antenna? Always the end AWAY from the USB plug:</text>
+<text x="880" y="954" fill="#9aa7c0" font-size="15">NodeMCU / ESP-12E: the printed zig-zag.</text>
+<text x="880" y="976" fill="#9aa7c0" font-size="15">ESP32 dev board: the end with the metal can.</text>
+<text x="880" y="998" fill="#9aa7c0" font-size="15">S3 board: the end with the module (not the two USB-C ports).</text>
+</svg>
