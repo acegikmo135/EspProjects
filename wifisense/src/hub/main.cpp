@@ -23,7 +23,7 @@
 #include "nnmodel.h"
 #include <LittleFS.h>
 
-#define FW_VER "3.0.0"
+#define FW_VER "3.0.1"
 #define CFG_VER 2
 
 extern const uint8_t three_start[]  asm("_binary_web_three_min_js_gz_start");

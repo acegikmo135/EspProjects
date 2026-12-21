@@ -68,6 +68,7 @@ input[type=range]{width:100%}
    <h4>1. Record training data</h4>
    <p class="small">Calibrate first, then press Start. The page tells you (and <b>speaks</b>) what to do: <b>empty</b> (leave the area), <b>outside</b> (walk around outside the boards, the way people normally move nearby) and then every numbered spot (<b>shuffle slowly within 40 cm of it</b>). One round takes about 6 minutes. Record <b>at least 3 rounds</b>, ideally on different days or at different times - the last round is used as a fair test. <b>Keep this page open and the phone awake.</b> Download the dataset before you reboot the hub (it lives in RAM).</p>
    <div class="g2"><div><label>Grid</label><select id="rgrid" style="width:100%;padding:9px;border-radius:10px;background:rgba(0,0,0,.3);color:var(--tx);border:1px solid var(--line)"><option value="4">4 x 4 spots</option><option value="5" selected>5 x 5 spots</option></select></div><div><label>Rounds now</label><input type="number" id="rrounds" value="1" min="1" max="6"></div></div>
+   <div id="spotmap" class="small"></div>
    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rvoice" checked> Voice prompts</label>
    <button class="btn" id="rstart">Start guided recording</button>
    <button class="btn r" id="rstop" style="display:none">Stop recording</button>
@@ -239,7 +240,7 @@ function apply(){
  $('lklist').innerHTML=html;
  if(S.ai){$('aiHave').textContent=S.ai.have?('loaded, '+S.ai.cls+' classes'+(S.ai.use?' - ACTIVE':'')):'none';$('aiWarn').textContent=S.ai.warn||'';if(document.activeElement!==$('aion'))$('aion').checked=S.ai.on;$('aiRows').textContent=S.rec.rows+' / '+S.rec.max+' windows'+(S.rec.on?' (recording)':'')}
 var Ln=S.learn;$('lrn').style.display=Ln.on?'block':'none';$('lrec').style.display=(Ln.on&&!Ln.rec)?'block':'none';$('lcan').style.display=Ln.on?'block':'none';
- if(Ln.on){var k=Ln.spot;$('lrn').innerHTML=Ln.rec?('<b>Recording spot '+(k+1)+' of '+Ln.n+'</b> - keep moving slowly around it... '+Ln.sec+' s'):('<b>Spot '+(k+1)+' of '+Ln.n+'</b>: stand at x '+Ln.xs[k].toFixed(2)+' m, y '+Ln.ys[k].toFixed(2)+' m (shown as the white marker on the floor plan), then press Record.');drawSpots(Ln)}else if(!rec.run)drawSpots(null);
+ if(Ln.on){var k=Ln.spot;$('lrn').innerHTML=Ln.rec?('<b>Recording spot '+(k+1)+' of '+Ln.n+'</b> - keep moving slowly around it... '+Ln.sec+' s'):('<b>Spot '+(k+1)+' of '+Ln.n+'</b>: stand <b>'+Math.round(Ln.xs[k]*100)+' cm</b> from the left wall and <b>'+Math.round(Ln.ys[k]*100)+' cm</b> from the top wall (white marker on the floor plan), then press Record.');drawSpots(Ln)}else if(!rec.run)drawSpots(null);
  if(S.calib){$('calbar').style.display='block';$('calfill').style.width=S.prog+'%'}else $('calbar').style.display='none';
  if(cfg&&heatM){drawHeat($('sHeat').checked?S.heat:null);
   for(var k=0;k<4&&k<S.links.length;k++){var l=S.links[k],c=l.on?zcol(l.z):0x555555;linkL[k].material.color.setHex(c);linkL[k].material.opacity=l.on?.9:.25;
@@ -274,6 +275,13 @@ $('upl').onclick=function(){var f=$('fw').files[0];if(!f){alert('Choose hub-ota.
  fetch('/update',{method:'POST',body:fd}).then(function(r){return r.json()}).then(function(r){alert(r.ok?'Updated - hub is rebooting.':'Update failed')}).catch(function(){alert('Hub is rebooting...')})};
 // ---------- AI recording wizard
 var rec={run:false,stop:false};
+function spotMap(){var g=parseInt($('rgrid').value),W=cfg?cfg.W:2.33,D=cfg?cfg.D:2.33,m=Math.max(.3,.15*Math.min(W,D));var xs=[],ys=[];
+ for(var i=0;i<g;i++){xs.push(Math.round((m+(W-2*m)*i/(g-1))*100));ys.push(Math.round((m+(D-2*m)*i/(g-1))*100))}
+ var h='<b>Where the spots are</b> (cm from the <b>left wall</b> across, and from the <b>top wall</b> down; the top wall is the hub / RX side):<table style="border-collapse:collapse;margin:6px 0;width:100%;text-align:center"><tr><td></td>';
+ xs.forEach(function(x){h+='<td style="padding:3px;color:var(--dim)">'+x+'</td>'});h+='</tr>';
+ for(var j=0;j<g;j++){h+='<tr><td style="padding:3px;color:var(--dim)">'+ys[j]+'</td>';for(var i=0;i<g;i++)h+='<td style="padding:5px;border:1px solid var(--line);color:var(--tx);font-weight:700">'+(j*g+i+1)+'</td>';h+='</tr>'}
+ $('spotmap').innerHTML=h+'</table>Mark them with tape using a tape measure from the left wall and the top wall.'}
+
 function speak(t){if($('rvoice').checked&&window.speechSynthesis){try{speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(t);u.rate=1.0;speechSynthesis.speak(u)}catch(e){}}}
 function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
 function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t}return a}
@@ -296,8 +304,8 @@ async function runSession(){
   var order=shuffle(xs.map(function(_,i){return i}));
   for(var k=0;k<order.length&&!rec.stop;k++){var i=order[k];
    drawSpots({xs:xs,ys:ys,spot:i,rec:true});
-   var spoken='Spot '+(i+1)+'. '+(Math.round(xs[i]*100)/100)+' metres across, '+(Math.round(ys[i]*100)/100)+' down.';
-   await recStep(round,2+i,spoken,tag+'spot '+(k+1)+'/'+order.length+': stand on <b>spot '+(i+1)+'</b> (x '+xs[i].toFixed(2)+', y '+ys[i].toFixed(2)+' m), shuffle slowly',5,12000)}
+   var cx=Math.round(xs[i]*100),cy=Math.round(ys[i]*100);var spoken='Spot '+(i+1)+'. '+cx+' centimetres from the left wall, '+cy+' centimetres from the top wall.';
+   await recStep(round,2+i,spoken,tag+'spot '+(k+1)+'/'+order.length+': stand on <b>spot '+(i+1)+'</b><br><b>'+cx+' cm</b> from the left wall, <b>'+cy+' cm</b> from the top wall<br><span class="small">shuffle slowly, stay within 40 cm</span>',5,12000)}
  }
  drawSpots(null);rec.run=false;$('rstart').style.display='block';$('rstop').style.display='none';
  $('rinfo').innerHTML=rec.stop?'Stopped.':'<b>Done.</b> Press Download dataset.';speak(rec.stop?'Stopped':'Recording finished')}
@@ -306,6 +314,7 @@ $('rstop').onclick=function(){rec.stop=true;post('/api/rec/stop')};
 $('rclr').onclick=function(){if(confirm('Delete the dataset stored in the hub?')){localStorage.setItem('wsRound','0');post('/api/rec/clear')}};
 $('mup').onclick=function(){var f=$('mfile').files[0];if(!f){alert('Choose model.bin first');return}var fd=new FormData();fd.append('m',f);
  fetch('/api/model',{method:'POST',body:fd}).then(function(r){return r.json()}).then(function(r){alert(r.ok?'Model loaded ('+r.cls+' classes).':'Model rejected: '+(r.warn||'bad file'))})};
+$('rgrid').onchange=spotMap;
 $('mclr').onclick=function(){if(confirm('Remove the model?'))post('/api/model/clear')};
 $('aion').onchange=function(){post('/api/ai',{on:$('aion').checked})};
 var logSeq=0,logLines=[];
@@ -317,6 +326,6 @@ $('lcp').onclick=function(){var b=$('lcpbuf');b.value=logLines.join('\n');b.sele
 $('lclr2').onclick=function(){logLines=[];$('logt').textContent=''};
 pollLog();
 function loadCfg(){return fetch('/api/config').then(function(r){return r.json()}).then(function(j){cfg=j;room.W=j.W;room.D=j.D;fillCfg();build()})}
-loadCfg().then(function(){poll();requestAnimationFrame(loop)});
+loadCfg().then(function(){spotMap();poll();requestAnimationFrame(loop)});
 })();
 </script></body></html>
