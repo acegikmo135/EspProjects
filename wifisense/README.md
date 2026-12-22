@@ -9,17 +9,17 @@ The ESP32-S3 (hub) fuses the 4 links, estimates where the disturbance is, and se
 | ESP8266 #1 | TX1 - transmitter at corner A | `wifisense-tx1-esp8266-v1.0.0.bin` | onboard GPIO2 |
 | ESP8266 #2 | TX2 - transmitter at corner B | `wifisense-tx2-esp8266-v1.0.0.bin` | onboard GPIO2 |
 | ESP32 Dev Module | RX - CSI receiver at corner C (opposite TX1) | `wifisense-rx-esp32-v3.0.0-merged.bin` | onboard GPIO2 |
-| ESP32-S3 N16R8 | HUB - receiver at corner D (opposite TX2), AP, web UI | `wifisense-hub-s3-v3.0.1-merged.bin` | RGB LED GPIO48 |
+| ESP32-S3 N16R8 | HUB - receiver at corner D (opposite TX2), AP, web UI | `wifisense-hub-s3-v3.1.0-merged.bin` | RGB LED GPIO48 |
 
 ## Flash
 
 ```bash
-python -m esptool --chip esp32s3 --baud 921600 write_flash -z 0x0 release/wifisense-hub-s3-v3.0.1-merged.bin
+python -m esptool --chip esp32s3 --baud 921600 write_flash -z 0x0 release/wifisense-hub-s3-v3.1.0-merged.bin
 python -m esptool --chip esp32   --baud 921600 write_flash -z 0x0 release/wifisense-rx-esp32-v3.0.0-merged.bin
 python -m esptool --chip esp8266 --baud 460800 write_flash 0x0 release/wifisense-tx1-esp8266-v1.0.0.bin
 python -m esptool --chip esp8266 --baud 460800 write_flash 0x0 release/wifisense-tx2-esp8266-v1.0.0.bin
 ```
-Later hub updates can be uploaded from the web UI (Settings -> `wifisense-hub-s3-v3.0.1-ota.bin`).
+Later hub updates can be uploaded from the web UI (Settings -> `wifisense-hub-s3-v3.1.0-ota.bin`).
 
 ## Place (seen from above)
 ```
@@ -75,3 +75,24 @@ The hub has a guided **recorder** (AI tab), a NumPy **trainer** (`train/train.py
 
 ## Build
 `pio run` in this folder builds all four. `tools/build_web.sh` regenerates the gzip'd UI; `tools/test_locate.cpp` is a host test of the localiser.
+
+## LED strip (optional, 8 x WS2812B on the hub)
+
+Wiring (hub = ESP32-S3):
+
+| Strip | Hub board |
+|---|---|
+| DIN | GPIO4 through a 330 ohm resistor |
+| 5V | 5V pin |
+| GND | GND |
+
+A 1000 uF capacitor across 5V/GND next to the strip helps. At the default 25 % brightness the strip draws well under 150 mA. Strip pin, brightness, mode and left/right flip are in Settings (the pin needs a reboot).
+
+Left 4 LEDs = hub receiver (TX1>HUB, TX2>HUB), right 4 LEDs = RX receiver (TX1>RX, TX2>RX). Each side is a bar growing from the outer edge towards the middle.
+
+| Strip mode | Bar means |
+|---|---|
+| Presence strength (default) | Green, yellow-green, orange, red: how close the strongest link on that side is to the detection threshold. Full bar = detected. Bright = person present, dim = no person |
+| Radio signal strength | 1 to 4 LEDs from the weaker link's RSSI: red (-85), orange (-75), yellow (-65), green (-55 or better). Use it to place the boards |
+
+Blinking side = status: red fast flicker (hub radio error), magenta blink (RX offline), red slow blink (that receiver hears no transmitter), yellow fast (calibrating), cyan (learning positions), purple (recording), orange slow (no baseline: press Calibrate), blue slow (warming up). Idle and healthy: the outer LED of each side does a green heartbeat.

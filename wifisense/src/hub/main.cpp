@@ -9,6 +9,9 @@
 //   orange              = movement near the area but outside the zone
 //   cyan blink          = learning positions
 //   magenta N flashes   = N nodes offline (1..3) - checked before green
+//
+// Optional 8 x WS2812B strip (data on GPIO4 by default): left 4 LEDs = hub receiver, right 4 = RX receiver,
+// each a bar growing from the outer edge towards the middle. See common/strip.h and the README.
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WebServer.h>
@@ -22,8 +25,10 @@
 #include "detect.h"
 #include "nnmodel.h"
 #include <LittleFS.h>
+#include <Adafruit_NeoPixel.h>
+#include "strip.h"
 
-#define FW_VER "3.0.1"
+#define FW_VER "3.1.0"
 #define CFG_VER 2
 
 extern const uint8_t three_start[]  asm("_binary_web_three_min_js_gz_start");
@@ -44,6 +49,10 @@ struct Cfg {
   uint8_t holdS = 3;              // seconds to keep 'present' after the last movement
   uint8_t ledBright = 40;         // 0..100 (0 = LED off)
   uint8_t ledPin = 48;            // 48 (v1.0 boards) or 38 (v1.1 boards)
+  uint8_t stripBright = 25;       // 8x WS2812B strip brightness 0..100 (0 = off)
+  uint8_t stripPin = 4;           // strip data pin (needs a reboot to change)
+  uint8_t stripMode = 0;          // 0 = presence strength, 1 = radio signal strength (RSSI)
+  uint8_t stripFlip = 0;          // 1 = strip is wired from the right
   char ssid[33] = "WiFiSense";
   char pass[64] = "sense1234";
 } cfg;
@@ -114,6 +123,7 @@ void saveCfg() {
   pref.putFloat("sig", cfg.sigma); pref.putFloat("sens", cfg.sens);
   pref.putFloat("zone", cfg.zone); pref.putFloat("smo", cfg.smooth); pref.putUChar("hold", cfg.holdS);
   pref.putUChar("led", cfg.ledBright); pref.putUChar("ledPin", cfg.ledPin);
+  pref.putUChar("sBr", cfg.stripBright); pref.putUChar("sPin", cfg.stripPin); pref.putUChar("sMode", cfg.stripMode); pref.putUChar("sFlip", cfg.stripFlip);
   pref.putString("ssid", cfg.ssid); pref.putString("pass", cfg.pass);
   pref.end();
 }
@@ -129,6 +139,7 @@ void loadCfg() {
     cfg.zone = pref.getFloat("zone", cfg.zone); cfg.smooth = pref.getFloat("smo", cfg.smooth); cfg.holdS = pref.getUChar("hold", cfg.holdS);
   }
   cfg.ledBright = pref.getUChar("led", cfg.ledBright); cfg.ledPin = pref.getUChar("ledPin", cfg.ledPin);
+  cfg.stripBright = pref.getUChar("sBr", cfg.stripBright); cfg.stripPin = pref.getUChar("sPin", cfg.stripPin); cfg.stripMode = pref.getUChar("sMode", cfg.stripMode); cfg.stripFlip = pref.getUChar("sFlip", cfg.stripFlip);
   String t = pref.getString("ssid", cfg.ssid); strlcpy(cfg.ssid, t.c_str(), sizeof(cfg.ssid));
   t = pref.getString("pass", cfg.pass); strlcpy(cfg.pass, t.c_str(), sizeof(cfg.pass));
   if (pref.getBytesLength("base2") == sizeof(base)) pref.getBytes("base2", &base, sizeof(base));
@@ -363,6 +374,34 @@ void ledTick(uint32_t now) {
   uint32_t m = now % 2000; ledWrite(0, (m < 120) ? 255 : 12, 0);
 }
 
+// ---------------------------------------------------------------- LED strip (8 x WS2812B): left 4 = hub receiver, right 4 = RX receiver
+Adafruit_NeoPixel* strip = nullptr;
+bool stripPinOk(int p) {
+  static const uint8_t ok[] = {1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 38, 39, 40, 41, 42, 47};
+  for (uint8_t q : ok) if (q == p) return true;
+  return false;
+}
+void stripInit() {
+  if (strip || !stripPinOk(cfg.stripPin) || cfg.stripPin == cfg.ledPin) return;
+  strip = new Adafruit_NeoPixel(8, cfg.stripPin, NEO_GRB + NEO_KHZ800);
+  strip->begin(); strip->clear(); strip->show();
+}
+void stripTick(uint32_t now) {
+  static uint32_t last = 0; if (!strip || now - last < 40) return; last = now;
+  sl::Ctx x{now, cfg.stripMode == 0, present, calibOn, learn.on, recOn, base.valid, dt.thr};
+  auto lz = [](int i) { return (L[i].alive && L[i].warm && (L[i].csiOk || L[i].have)) ? dt.zs[i] : 0.0f; };
+  auto lr = [](int a, int b) { float r = 0; int n = 0; if (L[a].alive) { r = L[a].rssi; n++; } if (L[b].alive) { r = n ? fminf(r, L[b].rssi) : L[b].rssi; n++; } return n ? r : -127.0f; };
+  sl::Side s[2];
+  s[0] = {true,  radioOk,                         L[2].alive || L[1].alive, (L[2].warm && L[2].alive) || (L[1].warm && L[1].alive), fmaxf(lz(2), lz(1)), lr(2, 1)};
+  s[1] = {false, nodeOnline[NODE_RX32],           L[0].alive || L[3].alive, (L[0].warm && L[0].alive) || (L[3].warm && L[3].alive), fmaxf(lz(0), lz(3)), lr(0, 3)};
+  float k = cfg.stripBright / 100.0f;
+  for (int sd = 0; sd < 2; sd++) {
+    uint8_t c[4][3]; sl::side(x, s[sd], c);
+    for (int p = 0; p < 4; p++) strip->setPixelColor(sl::phys(sd, p, cfg.stripFlip), c[p][0] * k, c[p][1] * k, c[p][2] * k);
+  }
+  strip->show();
+}
+
 // ---------------------------------------------------------------- web
 void sendGz(const uint8_t* s, const uint8_t* e, const char* type, bool cache) {
   server.sendHeader("Content-Encoding", "gzip");
@@ -417,7 +456,7 @@ String stateJson() {
 String configJson() {
   JsonDocument d;
   d["W"] = cfg.W; d["D"] = cfg.D; d["sigma"] = cfg.sigma; d["sens"] = cfg.sens; d["zone"] = cfg.zone; d["smooth"] = cfg.smooth; d["hold"] = cfg.holdS;
-  d["led"] = cfg.ledBright; d["ledPin"] = cfg.ledPin; d["ssid"] = cfg.ssid; d["pass"] = cfg.pass;
+  d["led"] = cfg.ledBright; d["ledPin"] = cfg.ledPin; d["sBr"] = cfg.stripBright; d["sPin"] = cfg.stripPin; d["sMode"] = cfg.stripMode; d["sFlip"] = cfg.stripFlip; d["ssid"] = cfg.ssid; d["pass"] = cfg.pass;
   JsonArray a = d["nodes"].to<JsonArray>();
   for (int i = 0; i < 4; i++) { JsonObject o = a.add<JsonObject>(); o["x"] = cfg.nx[i]; o["y"] = cfg.ny[i]; o["name"] = NODE_NAME[i]; }
   String out; serializeJson(d, out); return out;
@@ -461,6 +500,10 @@ void setupWeb() {
     if (d["hold"].is<int>()) cfg.holdS = constrain((int)d["hold"], 1, 30);
     if (d["led"].is<int>()) cfg.ledBright = constrain((int)d["led"], 0, 100);
     if (d["ledPin"].is<int>()) { int p = d["ledPin"]; if (p >= 0 && p <= 48 && p != 35 && p != 36 && p != 37) cfg.ledPin = p; }
+    if (d["sBr"].is<int>()) cfg.stripBright = constrain((int)d["sBr"], 0, 100);
+    if (d["sMode"].is<int>()) cfg.stripMode = constrain((int)d["sMode"], 0, 1);
+    if (d["sFlip"].is<int>()) cfg.stripFlip = constrain((int)d["sFlip"], 0, 1);
+    if (d["sPin"].is<int>()) { int p = d["sPin"]; if (stripPinOk(p) && p != cfg.ledPin && p != cfg.stripPin) { cfg.stripPin = p; radio = true; } }
     if (d["nodes"].is<JsonArray>()) { int i = 0; for (JsonObject o : d["nodes"].as<JsonArray>()) { if (i > 3) break; cfg.nx[i] = o["x"] | cfg.nx[i]; cfg.ny[i] = o["y"] | cfg.ny[i]; i++; } }
     if (d["ssid"].is<const char*>() && strlen(d["ssid"]) >= 1 && strcmp(d["ssid"], cfg.ssid)) { strlcpy(cfg.ssid, d["ssid"], sizeof(cfg.ssid)); radio = true; }
     if (d["pass"].is<const char*>() && strcmp(d["pass"], cfg.pass)) { strlcpy(cfg.pass, d["pass"], sizeof(cfg.pass)); radio = true; }
@@ -543,6 +586,7 @@ void setup() {
   Serial.begin(115200);
   loadCfg();
   ledWrite(0, 0, 255);
+  stripInit();
   if (psramFound()) rows = (Row*)ps_malloc((size_t)MAXROWS * sizeof(Row));
   LittleFS.begin(true, "/littlefs", 10, "spiffs");
   loadModelFile();
@@ -560,6 +604,7 @@ void loop() {
   if (radioOk && now - lastWin >= WS_WINDOW_MS) { lastWin = now; processWindow(now); }
   if (radioOk && now - lastStat >= 500) { lastStat = now; sendStatus(); }
   ledTick(now);
+  stripTick(now);
   if (now - lastLog > 2000) {
     lastLog = now;
     char b[200];
