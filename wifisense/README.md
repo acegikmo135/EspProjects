@@ -9,17 +9,17 @@ The ESP32-S3 (hub) fuses the 4 links, estimates where the disturbance is, and se
 | ESP8266 #1 | TX1 - transmitter at corner A | `wifisense-tx1-esp8266-v1.0.0.bin` | onboard GPIO2 |
 | ESP8266 #2 | TX2 - transmitter at corner B | `wifisense-tx2-esp8266-v1.0.0.bin` | onboard GPIO2 |
 | ESP32 Dev Module | RX - CSI receiver at corner C (opposite TX1) | `wifisense-rx-esp32-v3.0.0-merged.bin` | onboard GPIO2 |
-| ESP32-S3 N16R8 | HUB - receiver at corner D (opposite TX2), AP, web UI | `wifisense-hub-s3-v3.1.0-merged.bin` | RGB LED GPIO48 |
+| ESP32-S3 N16R8 | HUB - receiver at corner D (opposite TX2), AP, web UI | `wifisense-hub-s3-v3.2.0-merged.bin` | RGB LED GPIO48 |
 
 ## Flash
 
 ```bash
-python -m esptool --chip esp32s3 --baud 921600 write_flash -z 0x0 release/wifisense-hub-s3-v3.1.0-merged.bin
+python -m esptool --chip esp32s3 --baud 921600 write_flash -z 0x0 release/wifisense-hub-s3-v3.2.0-merged.bin
 python -m esptool --chip esp32   --baud 921600 write_flash -z 0x0 release/wifisense-rx-esp32-v3.0.0-merged.bin
 python -m esptool --chip esp8266 --baud 460800 write_flash 0x0 release/wifisense-tx1-esp8266-v1.0.0.bin
 python -m esptool --chip esp8266 --baud 460800 write_flash 0x0 release/wifisense-tx2-esp8266-v1.0.0.bin
 ```
-Later hub updates can be uploaded from the web UI (Settings -> `wifisense-hub-s3-v3.1.0-ota.bin`).
+Later hub updates can be uploaded from the web UI (Settings -> `wifisense-hub-s3-v3.2.0-ota.bin`).
 
 ## Place (seen from above)
 ```
@@ -96,3 +96,12 @@ Left 4 LEDs = hub receiver (TX1>HUB, TX2>HUB), right 4 LEDs = RX receiver (TX1>R
 | Radio signal strength | 1 to 4 LEDs from the weaker link's RSSI: red (-85), orange (-75), yellow (-65), green (-55 or better). Use it to place the boards |
 
 Blinking side = status: red fast flicker (hub radio error), magenta blink (RX offline), red slow blink (that receiver hears no transmitter), yellow fast (calibrating), cyan (learning positions), purple (recording), orange slow (no baseline: press Calibrate), blue slow (warming up). Idle and healthy: the outer LED of each side does a green heartbeat.
+
+## Android app (v1.0.0, arm64)
+
+`release/wifisense-app-v1.0.0-arm64.apk` - live 3D room, always-on raw heat map (also when nobody is detected), AI belief map,
+dwell map, per-link signals with CSI sub-carrier bars, calibration/tuning/LED controls, hub page, firmware update from the phone.
+Needs hub firmware v3.2.0 (adds `GET /api/raw`). Source in `android/` (Kotlin + Compose, three.js scene in `app/src/main/assets`).
+Build: `cd android && gradle assembleRelease` (JDK 17+, Android SDK 35). Create your own signing key first:
+`keytool -genkeypair -keystore android/signing/wifisense-release.jks -alias wifisense -keyalg RSA -keysize 2048 -validity 10000`
+(the key file is git-ignored and not part of the repo).

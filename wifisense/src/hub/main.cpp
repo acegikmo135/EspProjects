@@ -28,7 +28,7 @@
 #include <Adafruit_NeoPixel.h>
 #include "strip.h"
 
-#define FW_VER "3.1.0"
+#define FW_VER "3.2.0"
 #define CFG_VER 2
 
 extern const uint8_t three_start[]  asm("_binary_web_three_min_js_gz_start");
@@ -408,6 +408,23 @@ void sendGz(const uint8_t* s, const uint8_t* e, const char* type, bool cache) {
   if (cache) server.sendHeader("Cache-Control", "max-age=86400");
   server.send_P(200, type, (const char*)s, e - s);
 }
+// raw live data for the Android app: the current 120-value feature vector (per link: 13 deviation groups, 13 signed groups,
+// csi activity, rssi activity, rssi), the AI spot probabilities and the detection score - available even when nobody is detected
+String rawJson() {
+  String o; o.reserve(3400);
+  o = "{\"t\":" + String(millis()) + ",\"S\":" + String(dt.S, 2) + ",\"thr\":" + String(dt.thr, 2) + ",\"ai\":" + String(aiUse ? 1 : 0)
+    + ",\"pe\":" + String(aiPE, 3) + ",\"po\":" + String(aiPO, 3) + ",\"ps\":" + String(aiPSp, 3) + ",\"f\":[";
+  for (int i = 0; i < 116; i++) { if (i) o += ','; o += String(feat[i], 3); }
+  o += "],\"v\":[" + String((int)feat[116]) + "," + String((int)feat[117]) + "," + String((int)feat[118]) + "," + String((int)feat[119]) + "]";
+  if (model.ok) {
+    o += ",\"spots\":[";
+    for (int k = 0; k < model.nSpots; k++) { if (k) o += ','; o += String((int)lroundf(model.spots[2 * k] * 100)) + "," + String((int)lroundf(model.spots[2 * k + 1] * 100)); }
+    o += "]";
+    if (aiUse) { o += ",\"sp\":["; for (int k = 0; k < model.nSpots; k++) { if (k) o += ','; o += String((int)lroundf(pS[2 + k] * 1000)); } o += "]"; }
+  }
+  o += "}";
+  return o;
+}
 String stateJson() {
   JsonDocument d;
   uint32_t now = millis();
@@ -474,6 +491,7 @@ static void ok200() { server.send(200, "application/json", "{\"ok\":true}"); }
 void setupWeb() {
   server.on("/", HTTP_GET, []() { sendGz(index_start, index_end, "text/html", false); });
   server.on("/three.min.js", HTTP_GET, []() { sendGz(three_start, three_end, "application/javascript", true); });
+  server.on("/api/raw", HTTP_GET, []() { server.sendHeader("Cache-Control", "no-store"); server.send(200, "application/json", rawJson()); });
   server.on("/api/state", HTTP_GET, []() { server.sendHeader("Cache-Control", "no-store"); server.send(200, "application/json", stateJson()); });
   server.on("/api/config", HTTP_GET, []() { server.send(200, "application/json", configJson()); });
   server.on("/api/log", HTTP_GET, []() {
