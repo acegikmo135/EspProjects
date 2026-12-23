@@ -97,11 +97,12 @@ Left 4 LEDs = hub receiver (TX1>HUB, TX2>HUB), right 4 LEDs = RX receiver (TX1>R
 
 Blinking side = status: red fast flicker (hub radio error), magenta blink (RX offline), red slow blink (that receiver hears no transmitter), yellow fast (calibrating), cyan (learning positions), purple (recording), orange slow (no baseline: press Calibrate), blue slow (warming up). Idle and healthy: the outer LED of each side does a green heartbeat.
 
-## Android app (v1.0.0, arm64)
+## Android app (v2.0.0, Flutter, arm64)
 
-`release/wifisense-app-v1.0.0-arm64.apk` - live 3D room, always-on raw heat map (also when nobody is detected), AI belief map,
-dwell map, per-link signals with CSI sub-carrier bars, calibration/tuning/LED controls, hub page, firmware update from the phone.
-Needs hub firmware v3.2.0 (adds `GET /api/raw`). Source in `android/` (Kotlin + Compose, three.js scene in `app/src/main/assets`).
-Build: `cd android && gradle assembleRelease` (JDK 17+, Android SDK 35). Create your own signing key first:
-`keytool -genkeypair -keystore android/signing/wifisense-release.jks -alias wifisense -keyalg RSA -keysize 2048 -validity 10000`
-(the key file is git-ignored and not part of the repo).
+`release/wifisense-app-v2.0.0-arm64.apk` - Apple-style interface (continuous squircle corners, glass materials, spring motion):
+live 3D room, always-on raw heat map (also when nobody is detected), AI belief and dwell maps, per-link signals with CSI bars,
+calibration/tuning/LED controls, hub page, firmware update from the phone, and **Auto connect** (keeps trying to join the hub Wi-Fi).
+Needs hub firmware v3.2.0 (`GET /api/raw`). Source in `app_flutter/` (Flutter + a small Kotlin Wi-Fi channel; three.js scene in `assets/scene`).
+Build: `cd app_flutter && flutter build apk --release --target-platform android-arm64`. Create your own signing key first:
+`keytool -genkeypair -keystore app_flutter/android/signing/wifisense-release.jks -alias wifisense -keyalg RSA -keysize 2048 -validity 10000`
+and a git-ignored `app_flutter/android/key.properties` (storeFile, storePassword, keyAlias, keyPassword).
