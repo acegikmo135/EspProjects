@@ -3,8 +3,8 @@
 #tag{position:absolute;left:10px;top:8px;font:600 11px system-ui;color:#7d8bb0;letter-spacing:.08em;pointer-events:none}</style></head>
 <body><div id="tag"></div><script src="three.min.js"></script><script>
 const N=40;let W=2.33,D=2.33;
-const R=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
-R.setPixelRatio(Math.min(devicePixelRatio||1,2));R.setClearColor(0x000000);document.body.appendChild(R.domElement);
+const R=new THREE.WebGLRenderer({antialias:(devicePixelRatio||1)<2,alpha:false,powerPreference:'high-performance'});
+R.setPixelRatio(Math.min(devicePixelRatio||1,1.5));R.setClearColor(0x000000);document.body.appendChild(R.domElement);
 const S=new THREE.Scene();S.fog=new THREE.Fog(0x000000,5,12);
 const C=new THREE.PerspectiveCamera(42,1,0.05,50);
 const root=new THREE.Group();S.add(root);
@@ -79,11 +79,12 @@ el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
 el.addEventListener('wheel',e=>{orbit.dist*=1+e.deltaY*.001;e.preventDefault()},{passive:false});
 function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h);C.aspect=w/h;C.updateProjectionMatrix()}addEventListener('resize',resize);resize();
 // ---- API
-let hb=null,heatCur=new Float32Array(N*N),heatTgt=new Float32Array(N*N);
+let terrDirty=false,paused=false,dirty=true,hb=null,heatCur=new Float32Array(N*N),heatTgt=new Float32Array(N*N);
 function b64(s){const b=atob(s),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a}
 window.WS={
+ pause(b){paused=b;if(!b)dirty=true},
  update(o){st=typeof o==='string'?JSON.parse(o):o;W=st.W||2.33;D=st.D||2.33;L=st.layers||L;rebuildRoom();
-  if(st.heat){const a=b64(st.heat);for(let i=0;i<N*N&&i<a.length;i++)heatTgt[i]=a[i]/255}
+  dirty=true;if(st.heat){const a=b64(st.heat);for(let i=0;i<N*N&&i<a.length;i++)heatTgt[i]=a[i]/255}
   // nodes
   if(nodeObjs.length!==st.nodes.length){nodeObjs.forEach(n=>nodeGrp.remove(n));nodeObjs=st.nodes.map(n=>{const g=mkNode(n.n);nodeGrp.add(g);return g})}
   st.nodes.forEach((n,i)=>{const p=w2s(n.x,n.y);nodeObjs[i].position.set(p[0],0,p[1]);nodeObjs[i].userData.tip.material.color.setHex(n.on?0x64d2ff:0x555b70)});
@@ -102,19 +103,18 @@ window.WS={
 };
 // ---- render
 const clock=new THREE.Clock();let tm=0;
-function frame_(){requestAnimationFrame(frame_);const dt=Math.min(.05,clock.getDelta());tm+=dt;
+function frame_(){requestAnimationFrame(frame_);if(paused)return;const dt=Math.min(.05,clock.getDelta());tm+=dt;
  if(tgt){const k=1-Math.pow(.001,dt);orbit.az+=(tgt.az-orbit.az)*k;orbit.el+=(tgt.el-orbit.el)*k;orbit.dist+=(tgt.dist-orbit.dist)*k;orbit.tx*=1-k;orbit.tz*=1-k;orbit.ty+=(.15-orbit.ty)*k}
  else if(orbit.auto)orbit.az+=dt*.12;
  applyCam();
  // heat -> terrain
  const showT=L.terrain!==false,showR=L.raw!==false;
  const amp=showT?.42:0;let mx=0;
- for(let i=0;i<N*N;i++){heatCur[i]+=(heatTgt[i]-heatCur[i])*Math.min(1,dt*10);mx=Math.max(mx,heatCur[i])}
- for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=j*N+i,v=showR?heatCur[k]:0;pos.setXYZ(k,(i/(N-1)-.5),Math.pow(v,1.15)*amp,(j/(N-1)-.5));
+ let moving=false;for(let i=0;i<N*N;i++){const d=heatTgt[i]-heatCur[i];if(Math.abs(d)>.002){heatCur[i]+=d*Math.min(1,dt*10);moving=true}}
+ if(moving||dirty||terrDirty){terrDirty=moving;for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=j*N+i,v=showR?heatCur[k]:0;pos.setXYZ(k,(i/(N-1)-.5),Math.pow(v,1.15)*amp,(j/(N-1)-.5));
   const c=LUT[Math.min(255,Math.max(0,(v*255)|0))];const dim=showR?1:.25;col[k*3]=c[0]*dim+(showR?0:.05);col[k*3+1]=c[1]*dim+(showR?0:.07);col[k*3+2]=c[2]*dim+(showR?0:.14)}
  pos.needsUpdate=true;geo.attributes.color.needsUpdate=true;geo.computeVertexNormals();
- // grid follows terrain
- const gp=grid.geometry.attributes.position;for(let k=0;k<N*N;k++)gp.setY(k,pos.getY(k)+.003);gp.needsUpdate=true;
+ const gp=grid.geometry.attributes.position;for(let k=0;k<N*N;k++)gp.setY(k,pos.getY(k)+.003);gp.needsUpdate=true;dirty=false}
  // links
  if(st)for(let i=0;i<4;i++){const o=linkObjs[i],a=st.nodes[LTX[i]],b=st.nodes[LRX[i]];o.l.visible=o.pk.visible=!!L.links&&!!a&&!!b;if(!a||!b)continue;
   const pa=w2s(a.x,a.y),pb=w2s(b.x,b.y),h=.235;const p=o.l.geometry.attributes.position;p.setXYZ(0,pa[0],h,pa[1]);p.setXYZ(1,pb[0],h,pb[1]);p.needsUpdate=true;

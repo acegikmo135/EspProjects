@@ -180,14 +180,14 @@ class Demo {
       var v = .25 + .2 * _r.nextDouble();
       if (inRoom) {
         final e = m.sqrt(m.pow(px - tx, 2) + m.pow(py - ty, 2)) + m.sqrt(m.pow(px - rx, 2) + m.pow(py - ry, 2)) - d;
-        v += 4.4 * m.exp(-(e / .4) * (e / .4));
+        v += 3.0 * m.exp(-(e / .4) * (e / .4));
       } else if (outside && l == 1) { v += 1.8 + .6 * m.sin(t * 2); }
       else { v += m.max(0, 1.1 * m.sin(t * .5 + l * 1.7)) * .8; }
       z[l] = v;
     }
     final s = [...z]..sort((a, b) => b.compareTo(a));
     final score = m.sqrt((s[0] * s[0] + s[1] * s[1]) / 2);
-    const thr = 3.2;
+    const thr = 2.0;
     final present = inRoom && score > thr;
     final links = List.generate(4, (l) => LinkInfo(on: true, warm: true, z: z[l], ca: z[l] * .012, ra: z[l] * .4, rssi: -48 - l * 6 - _r.nextInt(3), pps: 38 + _r.nextInt(3)));
     final st = HubState(ver: 'demo', present: present, nearby: outside && score > 1.5, baseline: true, x: px, y: py, pos: present, conf: .85,

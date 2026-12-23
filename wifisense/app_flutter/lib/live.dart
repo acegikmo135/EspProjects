@@ -1,5 +1,5 @@
 
-import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'common.dart';
@@ -33,10 +33,16 @@ class _LiveScreenState extends State<LiveScreen> {
   void _push({bool force = false}) {
     if (!ready || !widget.active) return;
     final now = DateTime.now().millisecondsSinceEpoch;
-    if (!force && now - _last < 110) return;
+    if (!force && now - _last < 160) return;
     _last = now;
     wc.runJavaScript('WS.update(${widget.h.sceneJson()})');
     if (widget.h.viewTick != _tick) { _tick = widget.h.viewTick; wc.runJavaScript("WS.view('${widget.h.viewPreset}')"); }
+  }
+
+  @override
+  void didUpdateWidget(LiveScreen o) {
+    super.didUpdateWidget(o);
+    if (o.active != widget.active && ready) { wc.runJavaScript('WS.pause(${!widget.active})'); if (widget.active) _push(force: true); }
   }
 
   @override
@@ -49,13 +55,13 @@ class _LiveScreenState extends State<LiveScreen> {
     return Stack(children: [
       Positioned.fill(child: WebViewWidget(controller: wc)),
       // top: status + material mode
-      Positioned(left: 14, right: 14, top: top + 10, child: ListenableBuilder(listenable: h, builder: (_, __) => Column(children: [
+      Positioned(left: 14, right: 14, top: top + 10, child: ActiveBuilder(listenable: h, active: widget.active, builder: (_) => Column(children: [
         StatusCapsule(h),
         const SizedBox(height: 10),
         Seg(items: [for (final m in HeatMode.values) m.label], index: h.mode.index, onChanged: (i) { h.mode = HeatMode.values[i]; h.touch(); }),
       ]))),
       // bottom: layers + view
-      Positioned(left: 14, right: 14, bottom: 112, child: ListenableBuilder(listenable: h, builder: (_, __) => Glass(
+      Positioned(left: 14, right: 14, bottom: 16, child: ActiveBuilder(listenable: h, active: widget.active, builder: (_) => Glass(
         radius: 26, padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           SingleChildScrollView(scrollDirection: Axis.horizontal, physics: const BouncingScrollPhysics(), child: Row(children: [

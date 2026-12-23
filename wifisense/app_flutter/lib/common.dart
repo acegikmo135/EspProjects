@@ -1,6 +1,6 @@
 import 'dart:math' as m;
 
-import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 
 import 'hub.dart';
 import 'ui.dart';
@@ -24,19 +24,22 @@ class StatusCapsule extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (t, c, sub) = statusOf(h);
-    return Glass(
-      radius: 26, padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
-      child: Row(children: [
-        SpringBuilder(value: 1, builder: (_, __) => DecoratedBox(decoration: BoxDecoration(color: c, shape: BoxShape.circle, boxShadow: [BoxShadow(color: c.withValues(alpha: .6), blurRadius: 10)]), child: const SizedBox(width: 11, height: 11))),
-        const SizedBox(width: 12),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(t, style: T.headline), const SizedBox(height: 1), Text(sub, style: T.sub.copyWith(fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
-        ])),
-        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text('${h.state.score.toStringAsFixed(1)} / ${h.state.thr.toStringAsFixed(1)}', style: T.num(14, w: FontWeight.w600)),
-          Text(h.state.aiUse ? 'AI ${(h.state.ps * 100).round()}%' : 'Geometry', style: T.caption.copyWith(color: P.teal)),
+    return Material(
+      color: P.grouped2, shape: sq(26), elevation: 1, shadowColor: Colors.black,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
+        child: Row(children: [
+          DecoratedBox(decoration: BoxDecoration(color: c, shape: BoxShape.circle), child: const SizedBox(width: 12, height: 12)),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(t, style: T.headline), Text(sub, style: T.sub.copyWith(fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis),
+          ])),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text('${h.state.score.toStringAsFixed(1)} / ${h.state.thr.toStringAsFixed(1)}', style: T.num(15, w: FontWeight.w600)),
+            Text(h.state.aiUse ? 'AI ${(h.state.ps * 100).round()}%' : 'Geometry', style: T.caption.copyWith(color: P.teal)),
+          ]),
         ]),
-      ]),
+      ),
     );
   }
 }
@@ -71,4 +74,4 @@ class Spark extends CustomPainter {
   bool shouldRepaint(covariant Spark o) => true;
 }
 
-Widget spark(Ring r, Color c, double h, {double? lo, double? hi, double? ref}) => SizedBox(height: h, width: double.infinity, child: CustomPaint(painter: Spark(r, c, lo: lo, hi: hi, ref: ref)));
+Widget spark(Ring r, Color c, double h, {double? lo, double? hi, double? ref}) => RepaintBoundary(child: SizedBox(height: h, width: double.infinity, child: CustomPaint(painter: Spark(r, c, lo: lo, hi: hi, ref: ref))));

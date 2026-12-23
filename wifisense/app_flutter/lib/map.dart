@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 
 import 'common.dart';
 import 'hub.dart';
@@ -20,21 +20,21 @@ class _MapScreenState extends State<MapScreen> {
   @override
   Widget build(BuildContext context) {
     final h = widget.h;
-    return ListenableBuilder(listenable: h, builder: (_, __) {
+    return ActiveBuilder(listenable: h, active: widget.active, builder: (_) {
       final cfg = h.cfg;
       return AppPage(title: 'Heat map', children: [
         StatusCapsule(h),
         const SizedBox(height: 14),
         Seg(items: [for (final m in HeatMode.values) m.label], index: h.mode.index, onChanged: (i) { h.mode = HeatMode.values[i]; h.touch(); }),
         const SizedBox(height: 14),
-        DecoratedBox(
-          decoration: ShapeDecoration(color: P.grouped, shape: sq(34), shadows: const [BoxShadow(color: Color(0x80000000), blurRadius: 40, offset: Offset(0, 16))]),
+        Material(
+          color: P.grouped, shape: sq(34),
           child: Padding(
             padding: const EdgeInsets.all(10),
             child: Column(children: [
               ClipPath(
                 clipper: ShapeBorderClipper(shape: sq(26)),
-                child: AspectRatio(aspectRatio: cfg.w / cfg.d, child: CustomPaint(painter: _MapPainter(h), size: Size.infinite)),
+                child: AspectRatio(aspectRatio: cfg.w / cfg.d, child: RepaintBoundary(child: CustomPaint(painter: _MapPainter(h), size: Size.infinite))),
               ),
               Padding(padding: const EdgeInsets.fromLTRB(8, 12, 8, 6), child: Row(children: [
                 Text('Quiet', style: T.caption), const SizedBox(width: 10),
@@ -60,6 +60,19 @@ class _MapScreenState extends State<MapScreen> {
 }
 
 /// Smooth heat surface: a 40x40 vertex mesh with per-vertex colour (Gouraud shading), drawn synchronously.
+final Uint16List _idx = () {
+  const n = HeatField.n;
+  final idx = Uint16List((n - 1) * (n - 1) * 6);
+  var q = 0;
+  for (var j = 0; j < n - 1; j++) {
+    for (var i = 0; i < n - 1; i++) {
+      final a = j * n + i, b = a + 1, d = a + n, e = d + 1;
+      idx[q++] = a; idx[q++] = b; idx[q++] = d; idx[q++] = b; idx[q++] = e; idx[q++] = d;
+    }
+  }
+  return idx;
+}();
+
 void _heat(Canvas c, Size s, Float32List f) {
   const n = HeatField.n;
   final pos = Float32List(n * n * 2);
@@ -71,15 +84,7 @@ void _heat(Canvas c, Size s, Float32List f) {
       col[k] = HeatField.lut[HeatField.shade(f[k])];
     }
   }
-  final idx = Uint16List((n - 1) * (n - 1) * 6);
-  var q = 0;
-  for (var j = 0; j < n - 1; j++) {
-    for (var i = 0; i < n - 1; i++) {
-      final a = j * n + i, b = a + 1, d = a + n, e = d + 1;
-      idx[q++] = a; idx[q++] = b; idx[q++] = d; idx[q++] = b; idx[q++] = e; idx[q++] = d;
-    }
-  }
-  c.drawVertices(ui.Vertices.raw(ui.VertexMode.triangles, pos, colors: col, indices: idx), BlendMode.dst, Paint());
+  c.drawVertices(ui.Vertices.raw(ui.VertexMode.triangles, pos, colors: col, indices: _idx), BlendMode.dst, Paint());
 }
 
 class _MapPainter extends CustomPainter {
@@ -115,7 +120,7 @@ class _MapPainter extends CustomPainter {
     if (h.state.present && h.state.pos) {
       final o = Offset(h.state.x * sx, h.state.y * sy);
       c.drawCircle(o, 30, Paint()..color = P.red.withValues(alpha: .22));
-      c.drawCircle(o, 12, Paint()..color = CupertinoColors.white);
+      c.drawCircle(o, 12, Paint()..color = Colors.white);
       c.drawCircle(o, 8, Paint()..color = P.red);
     }
   }

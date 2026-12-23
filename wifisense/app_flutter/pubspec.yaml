@@ -1,13 +1,12 @@
 name: wifisense_app
 description: "A new Flutter project."
 publish_to: 'none'
-version: 2.0.0+3
+version: 2.1.0+4
 
 environment:
   sdk: ^3.14.4
 
 dependencies:
-  cupertino_icons: ^2.0.0
   flutter:
     sdk: flutter
   material_ui: ^1.1.0
@@ -20,25 +19,6 @@ dev_dependencies:
   flutter_lints: ^6.0.0
 
 flutter:
-  uses-material-design: false
+  uses-material-design: true
   assets:
     - assets/scene/
-  fonts:
-    - family: Inter
-      fonts:
-        - asset: assets/fonts/Inter-Regular.otf
-        - asset: assets/fonts/Inter-Medium.otf
-          weight: 500
-        - asset: assets/fonts/Inter-SemiBold.otf
-          weight: 600
-        - asset: assets/fonts/Inter-Bold.otf
-          weight: 700
-    - family: InterDisplay
-      fonts:
-        - asset: assets/fonts/InterDisplay-Regular.otf
-        - asset: assets/fonts/InterDisplay-Medium.otf
-          weight: 500
-        - asset: assets/fonts/InterDisplay-SemiBold.otf
-          weight: 600
-        - asset: assets/fonts/InterDisplay-Bold.otf
-          weight: 700

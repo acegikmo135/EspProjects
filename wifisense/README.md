@@ -97,9 +97,9 @@ Left 4 LEDs = hub receiver (TX1>HUB, TX2>HUB), right 4 LEDs = RX receiver (TX1>R
 
 Blinking side = status: red fast flicker (hub radio error), magenta blink (RX offline), red slow blink (that receiver hears no transmitter), yellow fast (calibrating), cyan (learning positions), purple (recording), orange slow (no baseline: press Calibrate), blue slow (warming up). Idle and healthy: the outer LED of each side does a green heartbeat.
 
-## Android app (v2.0.0, Flutter, arm64)
+## Android app (v2.1.0, Flutter, Material 3, arm64)
 
-`release/wifisense-app-v2.0.0-arm64.apk` - Apple-style interface (continuous squircle corners, glass materials, spring motion):
+`release/wifisense-app-v2.1.0-arm64.apk` - Material 3 interface (squircle shapes, large app bars, tonal surfaces):
 live 3D room, always-on raw heat map (also when nobody is detected), AI belief and dwell maps, per-link signals with CSI bars,
 calibration/tuning/LED controls, hub page, firmware update from the phone, and **Auto connect** (keeps trying to join the hub Wi-Fi).
 Needs hub firmware v3.2.0 (`GET /api/raw`). Source in `app_flutter/` (Flutter + a small Kotlin Wi-Fi channel; three.js scene in `assets/scene`).

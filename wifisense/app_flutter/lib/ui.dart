@@ -1,143 +1,110 @@
-import 'dart:ui' as ui;
+import 'package:flutter/material.dart';
 
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/physics.dart';
-import 'package:flutter/services.dart';
-
-// ------------------------------------------------------------------ palette (iOS dark system colours)
+// ------------------------------------------------------------------ Material 3 (dark) tones, seed 0xFF0061A4
 class P {
-  static const bg = Color(0xFF000000);
-  static const grouped = Color(0xFF1C1C1E);
-  static const grouped2 = Color(0xFF2C2C2E);
-  static const sep = Color(0x33FFFFFF);
-  static const label = Color(0xFFFFFFFF);
-  static const label2 = Color(0x99EBEBF5);
-  static const label3 = Color(0x4DEBEBF5);
-  static const blue = Color(0xFF0A84FF);
-  static const green = Color(0xFF30D158);
-  static const red = Color(0xFFFF453A);
-  static const orange = Color(0xFFFF9F0A);
-  static const yellow = Color(0xFFFFD60A);
-  static const purple = Color(0xFFBF5AF2);
-  static const teal = Color(0xFF64D2FF);
+  static const bg = Color(0xFF101418);
+  static const grouped = Color(0xFF1C2024);
+  static const grouped2 = Color(0xFF262A2F);
+  static const sep = Color(0xFF43474E);
+  static const label = Color(0xFFE0E2E8);
+  static const label2 = Color(0xFFC3C7CF);
+  static const label3 = Color(0xFF8D9199);
+  static const blue = Color(0xFFA5C8FF);
+  static const onBlue = Color(0xFF00315E);
+  static const green = Color(0xFF6DD58C);
+  static const red = Color(0xFFFF8A80);
+  static const orange = Color(0xFFFFB74D);
+  static const yellow = Color(0xFFFFE082);
+  static const purple = Color(0xFFD0BCFF);
+  static const teal = Color(0xFF80DEEA);
 }
 
-// ------------------------------------------------------------------ type: size-specific tracking, Display cut for big sizes
+ThemeData buildTheme() {
+  final cs = ColorScheme.fromSeed(seedColor: const Color(0xFF0061A4), brightness: Brightness.dark).copyWith(
+    surface: P.bg, surfaceContainer: P.grouped, surfaceContainerHigh: P.grouped2, primary: P.blue, onPrimary: P.onBlue,
+  );
+  return ThemeData(
+    useMaterial3: true, colorScheme: cs, scaffoldBackgroundColor: P.bg,
+    splashFactory: InkSparkle.splashFactory,
+    appBarTheme: const AppBarTheme(backgroundColor: P.bg, surfaceTintColor: Colors.transparent, scrolledUnderElevation: 0),
+    navigationBarTheme: NavigationBarThemeData(backgroundColor: P.grouped, surfaceTintColor: Colors.transparent, indicatorShape: sq(16), height: 68),
+    snackBarTheme: SnackBarThemeData(behavior: SnackBarBehavior.floating, shape: sq(16)),
+    dialogTheme: DialogThemeData(shape: sq(28), backgroundColor: P.grouped2),
+    segmentedButtonTheme: SegmentedButtonThemeData(style: ButtonStyle(shape: WidgetStatePropertyAll(sq(14)), visualDensity: VisualDensity.compact)),
+  );
+}
+
+// ------------------------------------------------------------------ type (M3 scale, system font)
 class T {
   static const _tab = [FontFeature.tabularFigures()];
-  static const largeTitle = TextStyle(fontFamily: 'InterDisplay', fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: -1.0, height: 1.1, color: P.label, decoration: TextDecoration.none);
-  static const title = TextStyle(fontFamily: 'InterDisplay', fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: -.6, height: 1.15, color: P.label, decoration: TextDecoration.none);
-  static const headline = TextStyle(fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: -.3, height: 1.25, color: P.label, decoration: TextDecoration.none);
-  static const body = TextStyle(fontFamily: 'Inter', fontSize: 15, fontWeight: FontWeight.w400, letterSpacing: -.2, height: 1.35, color: P.label, decoration: TextDecoration.none);
-  static const sub = TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w400, letterSpacing: -.05, height: 1.35, color: P.label2, decoration: TextDecoration.none);
-  static const caption = TextStyle(fontFamily: 'Inter', fontSize: 11, fontWeight: FontWeight.w500, letterSpacing: .15, height: 1.3, color: P.label2, decoration: TextDecoration.none);
-  static const overline = TextStyle(fontFamily: 'Inter', fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: .7, height: 1.3, color: P.label2, decoration: TextDecoration.none);
-  static TextStyle num(double size, {Color c = P.label, FontWeight w = FontWeight.w600}) =>
-      TextStyle(fontFamily: 'InterDisplay', fontSize: size, fontWeight: w, letterSpacing: -size * .022, height: 1.05, color: c, fontFeatures: _tab, decoration: TextDecoration.none);
+  static const largeTitle = TextStyle(fontSize: 32, fontWeight: FontWeight.w500, height: 1.15, color: P.label);
+  static const title = TextStyle(fontSize: 22, fontWeight: FontWeight.w500, height: 1.2, color: P.label);
+  static const headline = TextStyle(fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: .15, height: 1.3, color: P.label);
+  static const body = TextStyle(fontSize: 16, fontWeight: FontWeight.w400, letterSpacing: .4, height: 1.35, color: P.label);
+  static const sub = TextStyle(fontSize: 14, fontWeight: FontWeight.w400, letterSpacing: .25, height: 1.35, color: P.label2);
+  static const caption = TextStyle(fontSize: 12, fontWeight: FontWeight.w500, letterSpacing: .4, height: 1.3, color: P.label2);
+  static const overline = TextStyle(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: .8, height: 1.3, color: P.blue);
+  static TextStyle num(double size, {Color c = P.label, FontWeight w = FontWeight.w500}) =>
+      TextStyle(fontSize: size, fontWeight: w, height: 1.1, color: c, fontFeatures: _tab);
 }
 
-// ------------------------------------------------------------------ continuous-corner (squircle) shapes
-ShapeBorder sq(double r, {BorderSide side = BorderSide.none}) => RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(r), side: side);
+/// Continuous-corner (squircle) shape.
+RoundedSuperellipseBorder sq(double r, {BorderSide side = BorderSide.none}) => RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(r), side: side);
 
 bool reduceMotion(BuildContext c) => MediaQuery.maybeDisableAnimationsOf(c) ?? false;
 
-// ------------------------------------------------------------------ springs (damping ratio + response, like UIKit)
-SpringDescription spring(double response, [double damping = 1.0]) {
-  final w = 2 * 3.141592653589793 / response;
-  return SpringDescription(mass: 1, stiffness: w * w, damping: 2 * damping * w);
+/// Rebuilds from [listenable] only while [active]; hidden tabs keep their last frame and cost nothing.
+class ActiveBuilder extends StatefulWidget {
+  final Listenable listenable;
+  final bool active;
+  final WidgetBuilder builder;
+  const ActiveBuilder({super.key, required this.listenable, required this.builder, this.active = true});
+  @override
+  State<ActiveBuilder> createState() => _ActiveBuilderState();
 }
 
-/// Animates [value] with a spring. Re-targeting starts from the CURRENT position and velocity, so it can be interrupted any time.
-class SpringBuilder extends StatefulWidget {
-  final double value, response, damping;
-  final Widget Function(BuildContext, double) builder;
-  const SpringBuilder({super.key, required this.value, required this.builder, this.response = .38, this.damping = 1});
+class _ActiveBuilderState extends State<ActiveBuilder> {
+  Widget? last;
   @override
-  State<SpringBuilder> createState() => _SpringBuilderState();
-}
-
-class _SpringBuilderState extends State<SpringBuilder> with SingleTickerProviderStateMixin {
-  late final AnimationController c = AnimationController.unbounded(vsync: this, value: widget.value);
+  void initState() { super.initState(); widget.listenable.addListener(_on); }
   @override
-  void didUpdateWidget(SpringBuilder o) {
+  void didUpdateWidget(ActiveBuilder o) {
     super.didUpdateWidget(o);
-    if (o.value != widget.value) {
-      if (reduceMotion(context)) { c.value = widget.value; return; }
-      c.animateWith(SpringSimulation(spring(widget.response, widget.damping), c.value, widget.value, c.velocity));
-    }
+    if (o.listenable != widget.listenable) { o.listenable.removeListener(_on); widget.listenable.addListener(_on); }
   }
   @override
-  void dispose() { c.dispose(); super.dispose(); }
+  void dispose() { widget.listenable.removeListener(_on); super.dispose(); }
+  void _on() { if (widget.active && mounted) setState(() {}); }
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(animation: c, builder: (ctx, _) => widget.builder(ctx, c.value));
+  Widget build(BuildContext context) {
+    if (!widget.active && last != null) return last!;
+    return last = RepaintBoundary(child: widget.builder(context));
+  }
 }
 
-/// Press feedback on pointer-DOWN (instant), commit on release. Scale springs back with velocity.
-class Pressable extends StatefulWidget {
+/// Tap target with a Material ink response.
+class Pressable extends StatelessWidget {
   final Widget child;
   final VoidCallback? onTap;
-  final double scale;
-  final bool haptic;
-  const Pressable({super.key, required this.child, this.onTap, this.scale = .965, this.haptic = true});
+  const Pressable({super.key, required this.child, this.onTap, double scale = 1, bool haptic = true});
   @override
-  State<Pressable> createState() => _PressableState();
+  Widget build(BuildContext context) => InkWell(onTap: onTap, customBorder: sq(14), child: child);
 }
 
-class _PressableState extends State<Pressable> with SingleTickerProviderStateMixin {
-  late final AnimationController c = AnimationController.unbounded(vsync: this, value: 1);
-  void _to(double t) {
-    if (reduceMotion(context)) { c.value = 1; return; }
-    c.animateWith(SpringSimulation(spring(.28), c.value, t, c.velocity));
-  }
+/// Floating surface (used over the 3D view): opaque-ish tonal surface, no blur (blur is the main source of dropped frames).
+class Glass extends StatelessWidget {
+  final Widget child;
+  final double radius;
+  final EdgeInsets padding;
+  const Glass({super.key, required this.child, this.radius = 24, this.padding = EdgeInsets.zero, double blur = 0, Color? tint});
   @override
-  void dispose() { c.dispose(); super.dispose(); }
-  @override
-  Widget build(BuildContext context) => Listener(
-        onPointerDown: (_) { if (widget.onTap != null) _to(widget.scale); },
-        onPointerUp: (_) => _to(1),
-        onPointerCancel: (_) => _to(1),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap == null ? null : () { if (widget.haptic) HapticFeedback.selectionClick(); widget.onTap!(); },
-          child: AnimatedBuilder(animation: c, builder: (ctx, ch) => Transform.scale(scale: c.value, child: ch), child: widget.child),
-        ),
+  Widget build(BuildContext context) => Material(
+        color: P.grouped2.withValues(alpha: .93), elevation: 3, shadowColor: Colors.black, shape: sq(radius), clipBehavior: Clip.antiAlias,
+        child: Padding(padding: padding, child: child),
       );
 }
 
-// ------------------------------------------------------------------ materials
-/// Translucent material: blur + tint + bright top edge. Bigger surfaces use stronger blur.
-class Glass extends StatelessWidget {
-  final Widget child;
-  final double radius, blur;
-  final EdgeInsets padding;
-  final Color tint;
-  const Glass({super.key, required this.child, this.radius = 24, this.blur = 28, this.padding = EdgeInsets.zero, this.tint = const Color(0xB31C1C1E)});
-  @override
-  Widget build(BuildContext context) {
-    final solid = MediaQuery.maybeHighContrastOf(context) ?? false;
-    return DecoratedBox(
-      decoration: ShapeDecoration(shape: sq(radius), shadows: const [BoxShadow(color: Color(0x66000000), blurRadius: 30, offset: Offset(0, 10))]),
-      child: ClipPath(
-        clipper: ShapeBorderClipper(shape: sq(radius)),
-        child: BackdropFilter(
-          filter: solid ? ui.ImageFilter.blur() : ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-          child: DecoratedBox(
-            decoration: ShapeDecoration(color: solid ? const Color(0xFF1C1C1E) : tint, shape: sq(radius, side: const BorderSide(color: Color(0x1FFFFFFF), width: .6))),
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                shape: sq(radius),
-                gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x14FFFFFF), Color(0x00FFFFFF)], stops: [0, .5]),
-              ),
-              child: Padding(padding: padding, child: child),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Inset-grouped container (Settings style).
+/// Inset-grouped list in a tonal container.
 class Group extends StatelessWidget {
   final String? header, footer;
   final List<Widget> children;
@@ -147,17 +114,14 @@ class Group extends StatelessWidget {
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
       rows.add(children[i]);
-      if (i < children.length - 1) rows.add(const Padding(padding: EdgeInsets.only(left: 16), child: SizedBox(height: .5, child: ColoredBox(color: P.sep))));
+      if (i < children.length - 1) rows.add(const Divider(height: 1, thickness: .6, indent: 16, endIndent: 16, color: P.sep));
     }
     return Padding(
-      padding: const EdgeInsets.only(bottom: 22),
+      padding: const EdgeInsets.only(bottom: 20),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (header != null) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 7), child: Text(header!.toUpperCase(), style: T.overline)),
-        DecoratedBox(
-          decoration: ShapeDecoration(color: P.grouped, shape: sq(22)),
-          child: ClipPath(clipper: ShapeBorderClipper(shape: sq(22)), child: Column(children: rows)),
-        ),
-        if (footer != null) Padding(padding: const EdgeInsets.fromLTRB(16, 7, 16, 0), child: Text(footer!, style: T.sub.copyWith(fontSize: 12))),
+        if (header != null) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text(header!, style: T.overline)),
+        Material(color: P.grouped, shape: sq(24), clipBehavior: Clip.antiAlias, child: Column(children: rows)),
+        if (footer != null) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Text(footer!, style: T.caption.copyWith(color: P.label3))),
       ]),
     );
   }
@@ -166,7 +130,7 @@ class Group extends StatelessWidget {
 class Cell extends StatelessWidget {
   final Widget child;
   final EdgeInsets pad;
-  const Cell({super.key, required this.child, this.pad = const EdgeInsets.fromLTRB(16, 13, 16, 13)});
+  const Cell({super.key, required this.child, this.pad = const EdgeInsets.fromLTRB(16, 12, 16, 12)});
   @override
   Widget build(BuildContext context) => Padding(padding: pad, child: child);
 }
@@ -184,22 +148,21 @@ class RowTile extends StatelessWidget {
     final w = Cell(
       child: Row(children: [
         if (icon != null) ...[
-          DecoratedBox(decoration: ShapeDecoration(color: iconColor, shape: sq(8)), child: SizedBox(width: 30, height: 30, child: Icon(icon, size: 17, color: CupertinoColors.white))),
-          const SizedBox(width: 12),
+          Container(width: 40, height: 40, decoration: ShapeDecoration(color: iconColor.withValues(alpha: .16), shape: sq(14)), child: Icon(icon, size: 22, color: iconColor)),
+          const SizedBox(width: 14),
         ],
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(title, style: T.body),
-          if (sub != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(sub!, style: T.sub.copyWith(fontSize: 12))),
+          if (sub != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(sub!, style: T.sub.copyWith(fontSize: 13))),
         ])),
         if (trailing != null) trailing!,
-        if (onTap != null && trailing == null) const Icon(CupertinoIcons.chevron_right, size: 14, color: P.label3),
+        if (onTap != null && trailing == null) const Icon(Icons.chevron_right_rounded, size: 22, color: P.label3),
       ]),
     );
-    return onTap == null ? w : Pressable(onTap: onTap, scale: .985, child: w);
+    return onTap == null ? w : InkWell(onTap: onTap, child: w);
   }
 }
 
-// ------------------------------------------------------------------ controls
 class SwitchRow extends StatelessWidget {
   final String title;
   final String? sub;
@@ -209,9 +172,9 @@ class SwitchRow extends StatelessWidget {
   final Color iconColor;
   const SwitchRow({super.key, required this.title, this.sub, required this.value, required this.onChanged, this.icon, this.iconColor = P.blue});
   @override
-  Widget build(BuildContext context) => RowTile(
-        title: title, sub: sub, icon: icon, iconColor: iconColor,
-        trailing: CupertinoSwitch(value: value, activeTrackColor: P.green, onChanged: (v) { HapticFeedback.selectionClick(); onChanged(v); }),
+  Widget build(BuildContext context) => InkWell(
+        onTap: () => onChanged(!value),
+        child: RowTile(title: title, sub: sub, icon: icon, iconColor: iconColor, trailing: Switch(value: value, onChanged: onChanged)),
       );
 }
 
@@ -222,10 +185,10 @@ class SliderRow extends StatelessWidget {
   const SliderRow({super.key, required this.title, required this.valueText, required this.value, required this.min, required this.max, required this.onChanged});
   @override
   Widget build(BuildContext context) => Cell(
-        pad: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+        pad: const EdgeInsets.fromLTRB(16, 10, 16, 2),
         child: Column(children: [
-          Row(children: [Expanded(child: Text(title, style: T.body)), Text(valueText, style: T.num(15, c: P.label2, w: FontWeight.w500))]),
-          CupertinoSlider(value: value.clamp(min, max), min: min, max: max, activeColor: P.blue, thumbColor: CupertinoColors.white, onChanged: onChanged),
+          Row(children: [Expanded(child: Text(title, style: T.body)), Text(valueText, style: T.num(15, c: P.blue))]),
+          Slider(value: value.clamp(min, max), min: min, max: max, onChanged: onChanged),
         ]),
       );
 }
@@ -242,54 +205,31 @@ class Btn extends StatelessWidget {
   const Btn(this.label, {super.key, this.icon, this.color = P.blue, this.style = BtnStyle.filled, this.onTap, this.expand = true});
   @override
   Widget build(BuildContext context) {
-    final fg = style == BtnStyle.filled ? CupertinoColors.white : color;
-    final bg = style == BtnStyle.filled ? color : style == BtnStyle.tinted ? color.withValues(alpha: .16) : const Color(0x00000000);
-    return Pressable(
-      onTap: onTap,
-      child: DecoratedBox(
-        decoration: ShapeDecoration(color: onTap == null ? bg.withValues(alpha: .4) : bg, shape: sq(16)),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          child: Row(mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-            if (icon != null) ...[Icon(icon, size: 18, color: fg), const SizedBox(width: 8)],
-            Flexible(child: Text(label, style: T.headline.copyWith(color: fg, fontSize: 15), textAlign: TextAlign.center)),
-          ]),
-        ),
-      ),
-    );
+    final size = Size(expand ? double.infinity : 0, 50);
+    final st = switch (style) {
+      BtnStyle.filled => FilledButton.styleFrom(backgroundColor: color, foregroundColor: color == P.blue ? P.onBlue : const Color(0xFF1B1B1F), shape: sq(18), minimumSize: size),
+      BtnStyle.tinted => FilledButton.styleFrom(backgroundColor: color.withValues(alpha: .16), foregroundColor: color, shape: sq(18), minimumSize: size),
+      BtnStyle.plain => FilledButton.styleFrom(backgroundColor: Colors.transparent, foregroundColor: color, shape: sq(18), minimumSize: size),
+    };
+    final t = Text(label, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15));
+    return icon == null ? FilledButton(onPressed: onTap, style: st, child: t) : FilledButton.icon(onPressed: onTap, style: st, icon: Icon(icon, size: 20), label: t);
   }
 }
 
-/// Segmented control with a spring-driven thumb.
+/// M3 segmented button, full width.
 class Seg extends StatelessWidget {
   final List<String> items;
   final int index;
   final ValueChanged<int> onChanged;
   const Seg({super.key, required this.items, required this.index, required this.onChanged});
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (ctx, bc) {
-        final w = (bc.maxWidth - 4) / items.length;
-        return DecoratedBox(
-          decoration: ShapeDecoration(color: const Color(0x66000000), shape: sq(12, side: const BorderSide(color: Color(0x1AFFFFFF), width: .5))),
-          child: Padding(
-            padding: const EdgeInsets.all(2),
-            child: SizedBox(
-              height: 32,
-              child: Stack(children: [
-                SpringBuilder(value: index.toDouble(), response: .34, builder: (_, v) => Positioned(left: v * w, width: w, top: 0, bottom: 0, child: DecoratedBox(decoration: ShapeDecoration(color: const Color(0x4DFFFFFF), shape: sq(10))))),
-                Row(children: [
-                  for (var i = 0; i < items.length; i++)
-                    Expanded(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () { if (i != index) { HapticFeedback.selectionClick(); onChanged(i); } },
-                        child: Center(child: Text(items[i], style: T.caption.copyWith(fontSize: 12, fontWeight: FontWeight.w600, color: i == index ? P.label : P.label2))))),
-                ]),
-              ]),
-            ),
-          ),
-        );
-      });
+  Widget build(BuildContext context) => SegmentedButton<int>(
+        segments: [for (var i = 0; i < items.length; i++) ButtonSegment(value: i, label: Text(items[i], maxLines: 1, overflow: TextOverflow.fade, softWrap: false, style: const TextStyle(fontSize: 12.5)))],
+        selected: {index}, showSelectedIcon: false, expandedInsets: EdgeInsets.zero,
+        onSelectionChanged: (s) => onChanged(s.first),
+      );
 }
 
-/// Small toggle chip (layers).
 class ChipBtn extends StatelessWidget {
   final String label;
   final bool on;
@@ -297,59 +237,24 @@ class ChipBtn extends StatelessWidget {
   final Color color;
   const ChipBtn(this.label, this.on, this.onTap, {super.key, this.color = P.blue});
   @override
-  Widget build(BuildContext context) => Pressable(
-        onTap: onTap,
-        child: DecoratedBox(
-          decoration: ShapeDecoration(color: on ? color.withValues(alpha: .28) : const Color(0x1FFFFFFF), shape: sq(12, side: BorderSide(color: on ? color.withValues(alpha: .7) : const Color(0x14FFFFFF), width: .6))),
-          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8), child: Text(label, style: T.caption.copyWith(fontSize: 12.5, fontWeight: FontWeight.w600, color: on ? P.label : P.label2))),
-        ),
+  Widget build(BuildContext context) => FilterChip(
+        label: Text(label), selected: on, onSelected: (_) => onTap(), showCheckmark: false, shape: sq(12),
+        selectedColor: color.withValues(alpha: .25), backgroundColor: P.grouped2, side: BorderSide(color: on ? color.withValues(alpha: .7) : P.sep, width: .8),
+        labelStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: on ? P.label : P.label2),
       );
 }
 
-// ------------------------------------------------------------------ page scaffold: large title that collapses into a glass bar
-class AppPage extends StatefulWidget {
+/// Page with the standard M3 large collapsing app bar.
+class AppPage extends StatelessWidget {
   final String title;
   final Widget? trailing;
   final List<Widget> children;
   const AppPage({super.key, required this.title, required this.children, this.trailing});
   @override
-  State<AppPage> createState() => _PageState();
-}
-
-class _PageState extends State<AppPage> {
-  final sc = ScrollController();
-  @override
-  void dispose() { sc.dispose(); super.dispose(); }
-  @override
-  Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
-    return Stack(children: [
-      ListView(
-        controller: sc,
-        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-        padding: EdgeInsets.fromLTRB(16, top + 54, 16, 130),
-        children: [
-          Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 18), child: Row(children: [Expanded(child: Text(widget.title, style: T.largeTitle)), if (widget.trailing != null) widget.trailing!])),
-          ...widget.children,
+  Widget build(BuildContext context) => CustomScrollView(
+        slivers: [
+          SliverAppBar.large(title: Text(title), actions: [if (trailing != null) trailing!], backgroundColor: P.bg, surfaceTintColor: Colors.transparent),
+          SliverPadding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), sliver: SliverList(delegate: SliverChildListDelegate(children))),
         ],
-      ),
-      // scroll-edge effect: no hairline, content fades under translucent chrome
-      Positioned(left: 0, right: 0, top: 0, child: AnimatedBuilder(
-        animation: sc,
-        builder: (_, __) {
-          final o = sc.hasClients ? ((sc.offset - 24) / 30).clamp(0.0, 1.0) : 0.0;
-          return IgnorePointer(child: Opacity(opacity: o, child: ClipRect(child: BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-            child: Container(
-              height: top + 48,
-              decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xE6000000), Color(0x99000000)])),
-              alignment: Alignment.bottomCenter,
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(widget.title, style: T.headline),
-            ),
-          ))));
-        },
-      )),
-    ]);
-  }
+      );
 }

@@ -1,4 +1,4 @@
-import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'common.dart';
@@ -9,7 +9,8 @@ String two(int n) => n.toString().padLeft(2, '0');
 
 class MoreScreen extends StatefulWidget {
   final HubController h;
-  const MoreScreen(this.h, {super.key});
+  final bool active;
+  const MoreScreen(this.h, {super.key, required this.active});
   @override
   State<MoreScreen> createState() => _MoreScreenState();
 }
@@ -30,23 +31,23 @@ class _MoreScreenState extends State<MoreScreen> {
       final top = MediaQuery.paddingOf(context).top;
       return Column(children: [
         Padding(padding: EdgeInsets.fromLTRB(16, top + 8, 16, 8), child: Row(children: [
-          Pressable(onTap: () => setState(() => web = false), child: Row(children: [const Icon(CupertinoIcons.chevron_left, size: 18, color: P.blue), const SizedBox(width: 4), Text('Hub', style: T.body.copyWith(color: P.blue))])),
-          const Spacer(), Text('Hub page', style: T.headline), const Spacer(), const SizedBox(width: 50),
+          IconButton(onPressed: () => setState(() => web = false), icon: const Icon(Icons.arrow_back_rounded)),
+          const SizedBox(width: 4), Text('Hub page', style: T.title),
         ])),
-        Expanded(child: Padding(padding: const EdgeInsets.only(bottom: 96), child: WebViewWidget(controller: wc!))),
+        Expanded(child: Padding(padding: const EdgeInsets.only(bottom: 0), child: WebViewWidget(controller: wc!))),
       ]);
     }
-    return ListenableBuilder(listenable: h, builder: (_, __) {
+    return ActiveBuilder(listenable: h, active: widget.active, builder: (_) {
       final fmt = (DateTime d) => '${two(d.hour)}:${two(d.minute)}:${two(d.second)}';
       return AppPage(title: 'Hub', children: [
         StatusCapsule(h),
         const SizedBox(height: 22),
         // connection hero
-        DecoratedBox(
-          decoration: ShapeDecoration(color: P.grouped, shape: sq(28)),
+        Material(
+          color: P.grouped, shape: sq(28),
           child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              DecoratedBox(decoration: ShapeDecoration(color: (h.connected ? P.green : P.red).withValues(alpha: .18), shape: sq(14)), child: SizedBox(width: 46, height: 46, child: Icon(CupertinoIcons.wifi, color: h.connected ? P.green : P.red, size: 24))),
+              DecoratedBox(decoration: ShapeDecoration(color: (h.connected ? P.green : P.red).withValues(alpha: .18), shape: sq(16)), child: SizedBox(width: 48, height: 48, child: Icon(Icons.wifi_rounded, color: h.connected ? P.green : P.red, size: 26))),
               const SizedBox(width: 14),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(h.demo ? 'Demo mode' : h.connected ? 'Connected' : 'Not connected', style: T.title),
@@ -54,18 +55,18 @@ class _MoreScreenState extends State<MoreScreen> {
               ])),
             ]),
             const SizedBox(height: 16),
-            Btn(h.auto ? 'Auto connect is on' : 'Auto connect', icon: CupertinoIcons.arrow_2_circlepath, color: h.auto ? P.green : P.blue, style: h.auto ? BtnStyle.tinted : BtnStyle.filled, onTap: h.toggleAuto),
+            Btn(h.auto ? 'Auto connect is on' : 'Auto connect', icon: Icons.sync_rounded, color: h.auto ? P.green : P.blue, style: h.auto ? BtnStyle.tinted : BtnStyle.filled, onTap: h.toggleAuto),
             const SizedBox(height: 8),
             Text('Auto connect drops your current Wi-Fi and keeps trying to join "${h.ssid}" until it works, and again if the link is lost. Android shows one approval sheet the first time.', style: T.sub.copyWith(fontSize: 12)),
           ])),
         ),
         const SizedBox(height: 22),
         Group(header: 'Connection', children: [
-          RowTile(title: 'Join hub Wi-Fi now', icon: CupertinoIcons.wifi, onTap: h.joinHub),
+          RowTile(title: 'Join hub Wi-Fi now', icon: Icons.wifi_rounded, onTap: h.joinHub),
           _Field('Hub address', h.host, (v) { h.host = v; h.saveSettings(); }),
           _Field('Wi-Fi name', h.ssid, (v) { h.ssid = v; h.saveSettings(); }),
           _Field('Wi-Fi password', h.pass, (v) { h.pass = v; h.saveSettings(); }),
-          SwitchRow(title: 'Demo mode', sub: 'Simulated data, no hub needed', icon: CupertinoIcons.play_fill, iconColor: P.purple, value: h.demo, onChanged: h.setDemo),
+          SwitchRow(title: 'Demo mode', sub: 'Simulated data, no hub needed', icon: Icons.play_arrow_rounded, iconColor: P.purple, value: h.demo, onChanged: h.setDemo),
         ]),
         Group(header: 'Today', children: [
           Cell(child: Row(children: [
@@ -75,11 +76,11 @@ class _MoreScreenState extends State<MoreScreen> {
           ])),
         ]),
         Group(header: 'Hub tools', footer: 'Pick wifisense-hub-s3-...-ota.bin to update. The hub restarts afterwards.', children: [
-          RowTile(title: 'Hub page', sub: 'Recorder, AI dataset, model upload', icon: CupertinoIcons.globe, iconColor: P.teal, onTap: _openWeb),
-          RowTile(title: 'Update firmware', sub: h.busy.isNotEmpty ? '${h.busy} ${(h.busyProgress * 100).round()}%' : 'Send an .ota.bin from this phone', icon: CupertinoIcons.arrow_up_circle_fill, iconColor: P.orange, onTap: h.uploadFirmware),
+          RowTile(title: 'Hub page', sub: 'Recorder, AI dataset, model upload', icon: Icons.language_rounded, iconColor: P.teal, onTap: _openWeb),
+          RowTile(title: 'Update firmware', sub: h.busy.isNotEmpty ? '${h.busy} ${(h.busyProgress * 100).round()}%' : 'Send an .ota.bin from this phone', icon: Icons.system_update_rounded, iconColor: P.orange, onTap: h.uploadFirmware),
         ]),
         Group(header: 'Phone', children: [
-          SwitchRow(title: 'Haptics on detection', sub: 'A tap when someone enters or leaves', icon: CupertinoIcons.waveform, iconColor: P.red, value: h.vibrate, onChanged: (v) { h.vibrate = v; h.saveSettings(); }),
+          SwitchRow(title: 'Haptics on detection', sub: 'A tap when someone enters or leaves', icon: Icons.vibration_rounded, iconColor: P.red, value: h.vibrate, onChanged: (v) { h.vibrate = v; h.saveSettings(); }),
         ]),
         Group(header: 'Timeline', children: [
           if (h.events.isEmpty) Cell(child: Text('Nothing yet.', style: T.sub)),
@@ -109,6 +110,6 @@ class _FieldState extends State<_Field> {
   @override
   Widget build(BuildContext context) => Cell(pad: const EdgeInsets.fromLTRB(16, 4, 16, 4), child: Row(children: [
         SizedBox(width: 118, child: Text(widget.label, style: T.body)),
-        Expanded(child: CupertinoTextField(controller: tc, onChanged: widget.onChanged, textAlign: TextAlign.right, style: T.body.copyWith(color: P.label2), decoration: null, padding: const EdgeInsets.symmetric(vertical: 10), cursorColor: P.blue)),
+        Expanded(child: TextField(controller: tc, onChanged: widget.onChanged, textAlign: TextAlign.right, style: T.body.copyWith(color: P.label2), decoration: const InputDecoration(border: InputBorder.none, isDense: true, contentPadding: EdgeInsets.symmetric(vertical: 14)))),
       ]));
 }

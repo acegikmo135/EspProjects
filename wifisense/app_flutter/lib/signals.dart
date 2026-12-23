@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 
 import 'common.dart';
 import 'hub.dart';
@@ -8,9 +8,10 @@ import 'ui.dart';
 
 class SignalsScreen extends StatelessWidget {
   final HubController h;
-  const SignalsScreen(this.h, {super.key});
+  final bool active;
+  const SignalsScreen(this.h, {super.key, required this.active});
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: h, builder: (_, __) {
+  Widget build(BuildContext context) => ActiveBuilder(listenable: h, active: active, builder: (_) {
         final thr = h.state.thr;
         return AppPage(title: 'Signals', children: [
           StatusCapsule(h),
@@ -36,7 +37,7 @@ class _Card extends StatelessWidget {
   final Widget child;
   const _Card({required this.child});
   @override
-  Widget build(BuildContext context) => DecoratedBox(decoration: ShapeDecoration(color: P.grouped, shape: sq(26)), child: Padding(padding: const EdgeInsets.all(18), child: child));
+  Widget build(BuildContext context) => Material(color: P.grouped, shape: sq(26), child: Padding(padding: const EdgeInsets.all(18), child: child));
 }
 
 class _LinkCard extends StatelessWidget {
