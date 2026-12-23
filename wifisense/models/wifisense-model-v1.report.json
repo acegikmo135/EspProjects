@@ -1,0 +1,24 @@
+{
+ "train": {
+  "name": "train",
+  "rows": 1372,
+  "class_acc": 0.9861516034985423,
+  "presence_acc": 0.9788629737609329,
+  "inzone_spot_acc": 0.9886561954624782,
+  "mean_err_m": 0.005808421897174634,
+  "p90_err_m": 0.004188776967088517,
+  "empty_false_alarm": 0.2,
+  "outside_as_person": 0.010416666666666666
+ },
+ "validation": {
+  "name": "validation",
+  "rows": 325,
+  "class_acc": 0.7446153846153846,
+  "presence_acc": 0.9876923076923076,
+  "inzone_spot_acc": 0.7454545454545455,
+  "mean_err_m": 0.19114620919199352,
+  "p90_err_m": 0.6468440258901773,
+  "empty_false_alarm": 0.16,
+  "outside_as_person": 0.4
+ }
+}
